@@ -300,7 +300,7 @@
                 @endif
 
                 {{-- KARTA NASAZOVÁNÍ HRÁČŮ PRO FREE FORMÁTY --}}
-                @if(in_array($tournament->format, ['free_oneway_elimination', 'free_double_elimination']) && !$tournament->is_seeding_finalized)
+                @if((in_array($tournament->format, ['free_oneway_elimination', 'free_double_elimination']) || ($tournament->format === 'groups' && $tournament->playoff_generated)) && !$tournament->is_seeding_finalized)
                     <div class="card border border-primary shadow-sm mb-4" id="seeding-control-card" style="background: #faf8ff;">
                         <div class="card-body p-4">
                             <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 pb-2 border-bottom gap-3">
@@ -367,6 +367,109 @@
                     </datalist>
                 @endif
 
+                {{-- PŘEHLED KONEČNÝCH TABULEK SKUPIN PRO NASAZOVÁNÍ DO PAVOUKA --}}
+                @if($tournament->format === 'groups' && $tournament->groups && $tournament->groups->isNotEmpty())
+                    <div class="card shadow-sm border mb-4" id="group-standings-reference-card">
+                        <div class="card-header bg-white py-3 border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2">
+                            <div>
+                                <h5 class="card-title text-primary fw-bold mb-0">
+                                    <i class="mdi mdi-table-large text-primary me-2"></i> Konečné tabulky skupin (přehled pro nasazování do pavouka)
+                                </h5>
+                                <small class="text-muted">
+                                    Pořadí ze základní části (body, vzájemné zápasy a skóre). Podle tohoto přehledu můžete hráče jednoduše přiřadit do pozic pavouka níže.
+                                </small>
+                            </div>
+                            <div class="d-flex align-items-center gap-2">
+                                <a href="{{ route('tournaments.groups.show', $tournament->id) }}" class="btn btn-sm btn-outline-secondary" title="Přejít zpět na detail skupin">
+                                    <i class="mdi mdi-arrow-left me-1"></i> Základní skupiny
+                                </a>
+                                <button class="btn btn-sm btn-outline-primary fw-bold" type="button" data-bs-toggle="collapse" data-bs-target="#collapse-group-reference-tables" aria-expanded="true" aria-controls="collapse-group-reference-tables">
+                                    <i class="mdi mdi-chevron-down me-1"></i> Zobrazit / Skrýt tabulky skupin
+                                </button>
+                            </div>
+                        </div>
+                        <div class="collapse show" id="collapse-group-reference-tables">
+                            <div class="card-body p-3 bg-light">
+                                <div class="row g-3">
+                                    @foreach($tournament->groups as $refGroup)
+                                        @php
+                                            $refStandings = $refGroup->getStandings();
+                                        @endphp
+                                        <div class="col-lg-{{ $tournament->groups->count() === 1 ? '12' : ($tournament->groups->count() === 2 ? '6' : '4') }}">
+                                            <div class="card shadow-sm border h-100">
+                                                <div class="card-header bg-primary text-white py-2 px-3 d-flex justify-content-between align-items-center">
+                                                    <span class="fw-bold fs-6">
+                                                        <i class="mdi mdi-account-group me-1"></i> {{ $refGroup->name }}
+                                                    </span>
+                                                    <span class="badge bg-white text-primary fw-bold">{{ $refStandings->count() }} hráčů</span>
+                                                </div>
+                                                <div class="table-responsive">
+                                                    <table class="table table-hover table-sm align-middle mb-0 text-center" style="font-size: 0.85rem;">
+                                                        <thead class="table-light">
+                                                            <tr>
+                                                                <th style="width: 36px;">#</th>
+                                                                <th class="text-start">Hráč</th>
+                                                                <th title="Zápasy">Z</th>
+                                                                <th title="Výhry" class="text-success">V</th>
+                                                                <th title="Remízy" class="text-warning">R</th>
+                                                                <th title="Prohry" class="text-danger">P</th>
+                                                                <th title="Skóre legů">Legy</th>
+                                                                <th title="Rozdíl legů">+/-</th>
+                                                                <th title="Body" class="fw-bold">Body</th>
+                                                            </tr>
+                                                        </thead>
+                                                        <tbody>
+                                                            @forelse($refStandings as $item)
+                                                                @php
+                                                                    $diff = $item['legs_diff'];
+                                                                    $diffStr = $diff > 0 ? "+{$diff}" : "{$diff}";
+                                                                    $diffClass = $diff > 0 ? 'text-success fw-bold' : ($diff < 0 ? 'text-danger' : 'text-muted');
+                                                                    $rowBg = $item['rank'] <= 2 ? 'table-success bg-opacity-10' : '';
+                                                                @endphp
+                                                                <tr class="{{ $rowBg }}">
+                                                                    <td>
+                                                                        @if($item['rank'] === 1)
+                                                                            <span class="badge bg-warning text-dark fw-bold">1.</span>
+                                                                        @elseif($item['rank'] === 2)
+                                                                            <span class="badge bg-secondary text-white fw-bold">2.</span>
+                                                                        @elseif($item['rank'] === 3)
+                                                                            <span class="badge text-white fw-bold" style="background-color: #cd7f32;">3.</span>
+                                                                        @else
+                                                                            <span class="fw-bold text-muted">{{ $item['rank'] }}.</span>
+                                                                        @endif
+                                                                    </td>
+                                                                    <td class="text-start fw-bold text-dark text-truncate" style="max-width: 140px;" title="{{ $item['name'] }}">
+                                                                        {{ $item['name'] }}
+                                                                    </td>
+                                                                    <td>{{ $item['matches_played'] }}</td>
+                                                                    <td class="text-success fw-bold">{{ $item['matches_won'] }}</td>
+                                                                    <td class="text-warning fw-bold">{{ $item['matches_drawn'] ?? 0 }}</td>
+                                                                    <td class="text-danger">{{ $item['matches_lost'] }}</td>
+                                                                    <td>{{ $item['legs_won'] }}:{{ $item['legs_lost'] }}</td>
+                                                                    <td class="{{ $diffClass }}">{{ $diffStr }}</td>
+                                                                    <td>
+                                                                        <span class="badge bg-primary text-white fw-bold px-2 py-1">
+                                                                            {{ $item['points'] }} b.
+                                                                        </span>
+                                                                    </td>
+                                                                </tr>
+                                                            @empty
+                                                                <tr>
+                                                                    <td colspan="9" class="text-center py-3 text-muted">Žádní hráči ve skupině.</td>
+                                                                </tr>
+                                                            @endforelse
+                                                        </tbody>
+                                                    </table>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    @endforeach
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                @endif
+
                 {{-- NAVIGAČNÍ ZÁLOŽKY PRO VĚTVE A, B A GRAND FINÁLE --}}
                 <ul class="nav nav-tabs nav-tabs-bordered mb-4 justify-content-center" id="bracketTab" role="tablist">
                     @if($tournament->status === 'finished')
@@ -376,7 +479,7 @@
                         </button>
                     </li>
                     @endif
-                    @if(in_array($tournament->format, ['double_elimination', 'free_double_elimination']))
+                    @if($tournament->isDoubleElimination())
                         <li class="nav-item" role="presentation">
                             <button class="nav-link active fw-bold" id="all-tab" data-bs-toggle="tab" data-bs-target="#tab-all" type="button" role="tab">
                                 <i class="mdi mdi-view-dashboard-outline me-1"></i> Kompletní zobrazení (A, B a Finále)
@@ -400,14 +503,14 @@
                     @else
                         <li class="nav-item" role="presentation">
                             <button class="nav-link active fw-bold text-primary" id="single-bracket-tab" data-bs-toggle="tab" data-bs-target="#tab-single-bracket" type="button" role="tab">
-                                <i class="mdi mdi-sitemap me-1"></i> {{ $tournament->format === 'free_oneway_elimination' ? 'Vyřazovací pavouk + Zápas o 3. místo' : 'Vyřazovací pavouk' }}
+                                <i class="mdi mdi-sitemap me-1"></i> {{ (in_array($tournament->format, ['free_oneway_elimination']) || $tournament->tournament_type === 'groups_single_elimination') ? 'Vyřazovací pavouk + Zápas o 3. místo' : 'Vyřazovací pavouk' }}
                             </button>
                         </li>
                     @endif
                 </ul>
 
                 <div class="tab-content" id="bracketTabContent">
-                    @if(in_array($tournament->format, ['double_elimination', 'free_double_elimination']))
+                    @if($tournament->isDoubleElimination())
                     {{-- 1. ZÁLOŽKA: VŠECHNO NA JEDNÉ STRÁNCE --}}
                     <div class="tab-pane fade show active" id="tab-all" role="tabpanel">
                         
@@ -630,7 +733,7 @@
 </div>
 @endsection
 
-@if(in_array($tournament->format, ['free_oneway_elimination', 'free_double_elimination']) && !$tournament->is_seeding_finalized)
+@if((in_array($tournament->format, ['free_oneway_elimination', 'free_double_elimination']) || ($tournament->format === 'groups' && $tournament->playoff_generated)) && !$tournament->is_seeding_finalized)
 @push('scripts')
 <script>
 document.addEventListener('DOMContentLoaded', function () {

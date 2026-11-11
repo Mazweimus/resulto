@@ -100,45 +100,17 @@ class RecalculateGroupStandingsAction
         }
 
         // 3. Řazení tabulky podle šipkových pravidel (Tie-breakers):
-        //    1. Celkový počet bodů (Body)
-        //    2. Rozdíl vyhraných a prohraných legů (+/-)
-        //    3. Vyšší počet vyhraných legů
-        //    4. Vzájemný zápas (Head-to-head)
-        //    5. Abecední pořadí / los
-        $sortedStats = collect(array_values($playerStats))->sort(function ($a, $b) use ($completedMatches) {
-            // 1. Celkový počet bodů
-            if ($a['points'] !== $b['points']) {
-                return $b['points'] <=> $a['points'];
-            }
+        //    1. Celkový počet bodů (Body sestupně)
+        //    2. Při rovnosti bodů: Vzájemný zápas mezi dotčenými hráči (vítěz vzájemného zápasu je výše)
+        //    3. Pokud vzájemný zápas nerozhodne (remíza nebo rovnost tří a více hráčů): rozdíl legů (+/-), poté vyšší počet vyhraných legů
+        //    4. Abecední pořadí podle jména / los
+        $groupsByPoints = collect(array_values($playerStats))->groupBy('points')->sortKeysDesc();
 
-            // 2. Rozdíl vyhraných a prohraných legů
-            if ($a['legs_diff'] !== $b['legs_diff']) {
-                return $b['legs_diff'] <=> $a['legs_diff'];
-            }
-
-            // 3. Vyšší počet vyhraných legů
-            if ($a['legs_won'] !== $b['legs_won']) {
-                return $b['legs_won'] <=> $a['legs_won'];
-            }
-
-            // 4. Vzájemný zápas (Head-to-Head) mezi těmito dvěma hráči
-            $h2hMatch = $completedMatches->first(function ($m) use ($a, $b) {
-                return ($m->player1_id === $a['player_id'] && $m->player2_id === $b['player_id'])
-                    || ($m->player1_id === $b['player_id'] && $m->player2_id === $a['player_id']);
-            });
-
-            if ($h2hMatch) {
-                $aLegs = $h2hMatch->player1_id === $a['player_id'] ? $h2hMatch->player1_legs : $h2hMatch->player2_legs;
-                $bLegs = $h2hMatch->player1_id === $b['player_id'] ? $h2hMatch->player1_legs : $h2hMatch->player2_legs;
-
-                if ($aLegs !== $bLegs) {
-                    return $bLegs <=> $aLegs; // Vítěz vzájemného zápasu je výše
-                }
-            }
-
-            // 5. Abecední pořadí podle jména
-            return strcasecmp($a['name'], $b['name']);
-        })->values();
+        $sortedStats = collect();
+        foreach ($groupsByPoints as $points => $tiedPlayers) {
+            $sortedStats = $sortedStats->concat($this->sortTiedPlayers($tiedPlayers, $completedMatches));
+        }
+        $sortedStats = $sortedStats->values();
 
         // 4. Přiřazení pozice (1..N) a uložení pořadí do seedu v pivotu
         $rankedStandings = $sortedStats->map(function ($item, $index) use ($group) {
@@ -153,5 +125,103 @@ class RecalculateGroupStandingsAction
         });
 
         return $rankedStandings;
+    }
+
+    /**
+     * Sort players who share the exact same number of points.
+     *
+     * @param Collection<int, array> $tiedPlayers
+     * @param Collection $completedMatches
+     * @return Collection<int, array>
+     */
+    protected function sortTiedPlayers(Collection $tiedPlayers, Collection $completedMatches): Collection
+    {
+        if ($tiedPlayers->count() <= 1) {
+            return $tiedPlayers;
+        }
+
+        // Pokud mají rovnost bodů právě 2 hráči: rozhoduje přímo vzájemný zápas
+        if ($tiedPlayers->count() === 2) {
+            $a = $tiedPlayers->first();
+            $b = $tiedPlayers->last();
+
+            $h2hMatch = $completedMatches->first(function ($m) use ($a, $b) {
+                return ($m->player1_id === $a['player_id'] && $m->player2_id === $b['player_id'])
+                    || ($m->player1_id === $b['player_id'] && $m->player2_id === $a['player_id']);
+            });
+
+            if ($h2hMatch) {
+                $aLegs = $h2hMatch->player1_id === $a['player_id'] ? (int) $h2hMatch->player1_legs : (int) $h2hMatch->player2_legs;
+                $bLegs = $h2hMatch->player1_id === $b['player_id'] ? (int) $h2hMatch->player1_legs : (int) $h2hMatch->player2_legs;
+
+                if ($aLegs > $bLegs) {
+                    return collect([$a, $b]);
+                } elseif ($bLegs > $aLegs) {
+                    return collect([$b, $a]);
+                }
+            }
+
+            // Pokud byl vzájemný zápas remíza nebo se ještě neodehrál: rozhoduje rozdíl legů (+/-), vyšší počet vyhraných legů a jméno
+            return $tiedPlayers->sort(function ($a, $b) {
+                if ($a['legs_diff'] !== $b['legs_diff']) {
+                    return $b['legs_diff'] <=> $a['legs_diff'];
+                }
+                if ($a['legs_won'] !== $b['legs_won']) {
+                    return $b['legs_won'] <=> $a['legs_won'];
+                }
+                return strcasecmp($a['name'], $b['name']);
+            })->values();
+        }
+
+        // Rovnost 3 a více hráčů: zkusíme vzájemné zápasy v minitabulce mezi dotčenými hráči
+        $tiedIds = $tiedPlayers->pluck('player_id')->all();
+        $subMatches = $completedMatches->filter(function ($m) use ($tiedIds) {
+            return in_array($m->player1_id, $tiedIds) && in_array($m->player2_id, $tiedIds);
+        });
+
+        $miniPoints = [];
+        foreach ($tiedIds as $id) {
+            $miniPoints[$id] = 0;
+        }
+
+        foreach ($subMatches as $m) {
+            $p1L = (int) $m->player1_legs;
+            $p2L = (int) $m->player2_legs;
+            if ($p1L > $p2L) {
+                $miniPoints[$m->player1_id] += 2;
+            } elseif ($p2L > $p1L) {
+                $miniPoints[$m->player2_id] += 2;
+            } elseif ($p1L === $p2L) {
+                $miniPoints[$m->player1_id] += 1;
+                $miniPoints[$m->player2_id] += 1;
+            }
+        }
+
+        $uniqueMiniPoints = array_unique(array_values($miniPoints));
+
+        // Pokud minitabulka vzájemných zápasů dokáže hráče rozdělit
+        if (count($uniqueMiniPoints) > 1) {
+            $groupedByMini = $tiedPlayers->groupBy(function ($item) use ($miniPoints) {
+                return $miniPoints[$item['player_id']];
+            })->sortKeysDesc();
+
+            $result = collect();
+            foreach ($groupedByMini as $subGroup) {
+                $result = $result->concat($this->sortTiedPlayers($subGroup, $completedMatches));
+            }
+            return $result;
+        }
+
+        // Pokud vzájemné zápasy nerozhodly (např. kruhová remíza A>B>C>A nebo shodný počet bodů v minitabulce):
+        // Rozhoduje celkový rozdíl legů (+/-), poté vyšší počet vyhraných legů a jméno
+        return $tiedPlayers->sort(function ($a, $b) {
+            if ($a['legs_diff'] !== $b['legs_diff']) {
+                return $b['legs_diff'] <=> $a['legs_diff'];
+            }
+            if ($a['legs_won'] !== $b['legs_won']) {
+                return $b['legs_won'] <=> $a['legs_won'];
+            }
+            return strcasecmp($a['name'], $b['name']);
+        })->values();
     }
 }

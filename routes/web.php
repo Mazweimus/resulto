@@ -21,11 +21,18 @@ Route::get('/tournaments/groups/create', [TournamentGroupController::class, 'cre
 Route::post('/tournaments/groups/draw', [TournamentGroupController::class, 'draw'])->name('tournaments.groups.draw');
 Route::post('/tournaments/groups', [TournamentGroupController::class, 'store'])->name('tournaments.groups.store');
 Route::get('/tournaments/{tournament}/groups', [TournamentGroupController::class, 'show'])->name('tournaments.groups.show');
+Route::post('/tournaments/{tournament}/groups/unlock', [TournamentGroupController::class, 'unlock'])->name('tournaments.groups.unlock');
+Route::post('/tournaments/{tournament}/groups/lock', [TournamentGroupController::class, 'lock'])->name('tournaments.groups.lock');
+Route::post('/tournaments/{tournament}/groups/generate-playoff', [TournamentGroupController::class, 'generatePlayoff'])->name('tournaments.groups.generatePlayoff');
+Route::get('/tournaments/{tournament}/groups/playoff-setup', [TournamentGroupController::class, 'playoffSetup'])->name('tournaments.groups.playoffSetup');
+Route::post('/tournaments/{tournament}/groups/assign-playoff-slot', [TournamentGroupController::class, 'assignPlayoffSlot'])->name('tournaments.groups.assignPlayoffSlot');
+Route::post('/tournaments/{tournament}/groups/finalize-playoff-seeding', [TournamentGroupController::class, 'finalizePlayoffSeeding'])->name('tournaments.groups.finalizePlayoffSeeding');
 Route::get('/tournaments/create', [TournamentController::class, 'create'])->name('tournaments.create');
 Route::post('/tournaments', [TournamentController::class, 'store'])->name('tournaments.store');
 Route::get('/tournaments/{tournament}/play', [TournamentController::class, 'play'])->name('tournaments.play');
 Route::post('/tournaments/{tournament}/assign-slot', [TournamentController::class, 'assignSlot'])->name('tournaments.assignSlot');
 Route::post('/tournaments/{tournament}/finalize-seeding', [TournamentController::class, 'finalizeSeeding'])->name('tournaments.finalizeSeeding');
+Route::post('/tournaments/{tournament}/convert-to-double', [TournamentController::class, 'convertToDouble'])->name('tournaments.convertToDouble');
 Route::get('/tournaments/{tournament}/matches', function ($tournament) {
     return redirect()->route('tournaments.play', $tournament);
 })->name('tournaments.matches');

@@ -101,8 +101,13 @@
         min-width: 0;
     }
     .player-row.winner {
-        background-color: #f0fdf4;
+        background-color: #f0fdf4 !important;
         font-weight: bold;
+        color: #15803d;
+    }
+    .player-row.loser {
+        color: #6c757d;
+        opacity: 0.85;
     }
     .score-badge {
         font-weight: 700;
@@ -222,7 +227,17 @@
                         </div>
                     </div>
 
-                    <div class="d-flex gap-2">
+                    <div class="d-flex gap-2 align-items-center flex-wrap">
+                        @if($tournament->format === 'groups')
+                            <a href="{{ route('tournaments.groups.show', $tournament->id) }}" class="btn btn-outline-info btn-sm">
+                                <i class="mdi mdi-view-grid me-1"></i> Zpět do základních skupin
+                            </a>
+                        @endif
+                        @if($tournament->canConvertToDouble())
+                            <button type="button" class="btn btn-warning text-dark btn-sm fw-bold shadow-sm" data-bs-toggle="modal" data-bs-target="#modal-convert-to-double">
+                                <i class="mdi mdi-swap-horizontal-bold me-1"></i> Přepnout na Double Elimination
+                            </button>
+                        @endif
                         <a href="{{ route('tournaments.edit', $tournament->id) }}" class="btn btn-outline-primary btn-sm">
                             <i class="mdi mdi-pencil me-1"></i> Upravit turnaj
                         </a>
@@ -234,6 +249,50 @@
                         </a>
                     </div>
                 </div>
+
+                {{-- MODAL PRO PŘEPNUTÍ NA DOUBLE ELIMINATION ZA BĚHU --}}
+                @if($tournament->canConvertToDouble())
+                    <div class="modal fade" id="modal-convert-to-double" tabindex="-1" aria-hidden="true">
+                        <div class="modal-dialog modal-dialog-centered">
+                            <div class="modal-content shadow-lg border-warning">
+                                <form action="{{ route('tournaments.convertToDouble', $tournament->id) }}" method="POST">
+                                    @csrf
+                                    <div class="modal-header bg-warning bg-opacity-25 border-bottom">
+                                        <h5 class="modal-title fw-bold text-dark">
+                                            <i class="mdi mdi-sitemap me-2 text-warning"></i> Přepnout na Double Elimination
+                                        </h5>
+                                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Zavřít"></button>
+                                    </div>
+                                    <div class="modal-body p-4">
+                                        <div class="alert alert-info py-2 px-3 mb-3">
+                                            <i class="mdi mdi-information-outline me-1"></i> Tato akce za běhu rozšíří turnaj o <strong>Pavouka poražených (Losers Bracket B)</strong> a <strong>Grand Finále</strong>.
+                                        </div>
+                                        <ul class="list-unstyled mb-0 d-flex flex-column gap-2 text-dark">
+                                            <li class="d-flex align-items-start gap-2">
+                                                <i class="mdi mdi-check-circle text-success fs-5"></i>
+                                                <span><strong>Žádná ztráta výsledků:</strong> Všechny dosud odehrané zápasy, legy a skóre v Pavouku vítězů (A) zůstanou beze změny.</span>
+                                            </li>
+                                            <li class="d-flex align-items-start gap-2">
+                                                <i class="mdi mdi-check-circle text-success fs-5"></i>
+                                                <span><strong>Automatické propadnutí poražených:</strong> Hráči, kteří již v Pavouku A prohráli, automaticky dostanou druhou šanci v odpovídajících kolech Pavouka B.</span>
+                                            </li>
+                                            <li class="d-flex align-items-start gap-2">
+                                                <i class="mdi mdi-check-circle text-success fs-5"></i>
+                                                <span><strong>Pravidla Double Elimination:</strong> Vítěz Pavouka A se ve finále utká s vítězem Pavouka B s možností Reset zápasu.</span>
+                                            </li>
+                                        </ul>
+                                    </div>
+                                    <div class="modal-footer bg-light border-top">
+                                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Zrušit</button>
+                                        <button type="submit" class="btn btn-warning fw-bold text-dark px-4 shadow-sm">
+                                            <i class="mdi mdi-check-bold me-1"></i> Potvrdit přepnutí
+                                        </button>
+                                    </div>
+                                </form>
+                            </div>
+                        </div>
+                    </div>
+                @endif
 
                 {{-- VÝSLEDKOVÁ TABULKA V PŘÍPADĚ UKONČENÉHO TURNAJE --}}
                 @if(in_array($tournament->status, ['finished', 'completed']))
@@ -300,7 +359,7 @@
                 @endif
 
                 {{-- KARTA NASAZOVÁNÍ HRÁČŮ PRO FREE FORMÁTY --}}
-                @if(in_array($tournament->format, ['free_oneway_elimination', 'free_double_elimination']) && !$tournament->is_seeding_finalized)
+                @if((in_array($tournament->format, ['free_oneway_elimination', 'free_double_elimination']) || ($tournament->format === 'groups' && $tournament->playoff_generated)) && !$tournament->is_seeding_finalized)
                     <div class="card border border-primary shadow-sm mb-4" id="seeding-control-card" style="background: #faf8ff;">
                         <div class="card-body p-4">
                             <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 pb-2 border-bottom gap-3">
@@ -323,15 +382,15 @@
                                 <div class="col-md-4">
                                     <div class="bg-white border rounded p-3 text-center">
                                         <span class="text-muted d-block text-small mb-1">Velikost pavouka</span>
-                                        <span class="fs-4 fw-bold text-dark">{{ $tournament->bracket_size ?? 8 }} pozic</span>
-                                        <small class="text-muted d-block">({{ ($tournament->bracket_size ?? 8) / 2 }} zápasů v 1. kole)</small>
+                                        <span class="fs-4 fw-bold text-dark">{{ $tournament->playoff_bracket_size ?: ($tournament->bracket_size ?: 8) }} pozic</span>
+                                        <small class="text-muted d-block">({{ ($tournament->playoff_bracket_size ?: ($tournament->bracket_size ?: 8)) / 2 }} zápasů v 1. kole)</small>
                                     </div>
                                 </div>
                                 <div class="col-md-4">
                                     <div class="bg-white border rounded p-3 text-center">
                                         <span class="text-muted d-block text-small mb-1">Nasazeno hráčů</span>
                                         <span class="fs-4 fw-bold text-primary" id="status-assigned-count">{{ $seedingStatus['assigned_count'] ?? 0 }}</span>
-                                        <span class="text-muted fs-5"> / {{ $tournament->bracket_size ?? 8 }}</span>
+                                        <span class="text-muted fs-5"> / {{ $tournament->playoff_bracket_size ?: ($tournament->bracket_size ?: 8) }}</span>
                                         <small class="text-muted d-block" id="status-min-players">(minimálně {{ $seedingStatus['min_players'] ?? 5 }} hráčů)</small>
                                     </div>
                                 </div>
@@ -367,6 +426,109 @@
                     </datalist>
                 @endif
 
+                {{-- PŘEHLED KONEČNÝCH TABULEK SKUPIN PRO NASAZOVÁNÍ DO PAVOUKA --}}
+                @if($tournament->format === 'groups' && $tournament->groups && $tournament->groups->isNotEmpty())
+                    <div class="card shadow-sm border mb-4" id="group-standings-reference-card">
+                        <div class="card-header bg-white py-3 border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2">
+                            <div>
+                                <h5 class="card-title text-primary fw-bold mb-0">
+                                    <i class="mdi mdi-table-large text-primary me-2"></i> Konečné tabulky skupin (přehled pro nasazování do pavouka)
+                                </h5>
+                                <small class="text-muted">
+                                    Pořadí ze základní části (body, vzájemné zápasy a skóre). Podle tohoto přehledu můžete hráče jednoduše přiřadit do pozic pavouka níže.
+                                </small>
+                            </div>
+                            <div class="d-flex align-items-center gap-2">
+                                <a href="{{ route('tournaments.groups.show', $tournament->id) }}" class="btn btn-sm btn-outline-secondary" title="Přejít zpět na detail skupin">
+                                    <i class="mdi mdi-arrow-left me-1"></i> Základní skupiny
+                                </a>
+                                <button class="btn btn-sm btn-outline-primary fw-bold" type="button" data-bs-toggle="collapse" data-bs-target="#collapse-group-reference-tables" aria-expanded="true" aria-controls="collapse-group-reference-tables">
+                                    <i class="mdi mdi-chevron-down me-1"></i> Zobrazit / Skrýt tabulky skupin
+                                </button>
+                            </div>
+                        </div>
+                        <div class="collapse show" id="collapse-group-reference-tables">
+                            <div class="card-body p-3 bg-light">
+                                <div class="row g-3">
+                                    @foreach($tournament->groups as $refGroup)
+                                        @php
+                                            $refStandings = $refGroup->getStandings();
+                                        @endphp
+                                        <div class="col-lg-{{ $tournament->groups->count() === 1 ? '12' : ($tournament->groups->count() === 2 ? '6' : '4') }}">
+                                            <div class="card shadow-sm border h-100">
+                                                <div class="card-header bg-primary text-white py-2 px-3 d-flex justify-content-between align-items-center">
+                                                    <span class="fw-bold fs-6">
+                                                        <i class="mdi mdi-account-group me-1"></i> {{ $refGroup->name }}
+                                                    </span>
+                                                    <span class="badge bg-white text-primary fw-bold">{{ $refStandings->count() }} hráčů</span>
+                                                </div>
+                                                <div class="table-responsive">
+                                                    <table class="table table-hover table-sm align-middle mb-0 text-center" style="font-size: 0.85rem;">
+                                                        <thead class="table-light">
+                                                            <tr>
+                                                                <th style="width: 36px;">#</th>
+                                                                <th class="text-start">Hráč</th>
+                                                                <th title="Zápasy">Z</th>
+                                                                <th title="Výhry" class="text-success">V</th>
+                                                                <th title="Remízy" class="text-warning">R</th>
+                                                                <th title="Prohry" class="text-danger">P</th>
+                                                                <th title="Skóre legů">Legy</th>
+                                                                <th title="Rozdíl legů">+/-</th>
+                                                                <th title="Body" class="fw-bold">Body</th>
+                                                            </tr>
+                                                        </thead>
+                                                        <tbody>
+                                                            @forelse($refStandings as $item)
+                                                                @php
+                                                                    $diff = $item['legs_diff'];
+                                                                    $diffStr = $diff > 0 ? "+{$diff}" : "{$diff}";
+                                                                    $diffClass = $diff > 0 ? 'text-success fw-bold' : ($diff < 0 ? 'text-danger' : 'text-muted');
+                                                                    $rowBg = $item['rank'] <= 2 ? 'table-success bg-opacity-10' : '';
+                                                                @endphp
+                                                                <tr class="{{ $rowBg }}">
+                                                                    <td>
+                                                                        @if($item['rank'] === 1)
+                                                                            <span class="badge bg-warning text-dark fw-bold">1.</span>
+                                                                        @elseif($item['rank'] === 2)
+                                                                            <span class="badge bg-secondary text-white fw-bold">2.</span>
+                                                                        @elseif($item['rank'] === 3)
+                                                                            <span class="badge text-white fw-bold" style="background-color: #cd7f32;">3.</span>
+                                                                        @else
+                                                                            <span class="fw-bold text-muted">{{ $item['rank'] }}.</span>
+                                                                        @endif
+                                                                    </td>
+                                                                    <td class="text-start fw-bold text-dark text-truncate" style="max-width: 140px;" title="{{ $item['name'] }}">
+                                                                        {{ $item['name'] }}
+                                                                    </td>
+                                                                    <td>{{ $item['matches_played'] }}</td>
+                                                                    <td class="text-success fw-bold">{{ $item['matches_won'] }}</td>
+                                                                    <td class="text-warning fw-bold">{{ $item['matches_drawn'] ?? 0 }}</td>
+                                                                    <td class="text-danger">{{ $item['matches_lost'] }}</td>
+                                                                    <td>{{ $item['legs_won'] }}:{{ $item['legs_lost'] }}</td>
+                                                                    <td class="{{ $diffClass }}">{{ $diffStr }}</td>
+                                                                    <td>
+                                                                        <span class="badge bg-primary text-white fw-bold px-2 py-1">
+                                                                            {{ $item['points'] }} b.
+                                                                        </span>
+                                                                    </td>
+                                                                </tr>
+                                                            @empty
+                                                                <tr>
+                                                                    <td colspan="9" class="text-center py-3 text-muted">Žádní hráči ve skupině.</td>
+                                                                </tr>
+                                                            @endforelse
+                                                        </tbody>
+                                                    </table>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    @endforeach
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                @endif
+
                 {{-- NAVIGAČNÍ ZÁLOŽKY PRO VĚTVE A, B A GRAND FINÁLE --}}
                 <ul class="nav nav-tabs nav-tabs-bordered mb-4 justify-content-center" id="bracketTab" role="tablist">
                     @if($tournament->status === 'finished')
@@ -376,7 +538,7 @@
                         </button>
                     </li>
                     @endif
-                    @if(in_array($tournament->format, ['double_elimination', 'free_double_elimination']))
+                    @if($tournament->isDoubleElimination())
                         <li class="nav-item" role="presentation">
                             <button class="nav-link active fw-bold" id="all-tab" data-bs-toggle="tab" data-bs-target="#tab-all" type="button" role="tab">
                                 <i class="mdi mdi-view-dashboard-outline me-1"></i> Kompletní zobrazení (A, B a Finále)
@@ -400,14 +562,14 @@
                     @else
                         <li class="nav-item" role="presentation">
                             <button class="nav-link active fw-bold text-primary" id="single-bracket-tab" data-bs-toggle="tab" data-bs-target="#tab-single-bracket" type="button" role="tab">
-                                <i class="mdi mdi-sitemap me-1"></i> {{ $tournament->format === 'free_oneway_elimination' ? 'Vyřazovací pavouk + Zápas o 3. místo' : 'Vyřazovací pavouk' }}
+                                <i class="mdi mdi-sitemap me-1"></i> {{ (in_array($tournament->format, ['free_oneway_elimination']) || $tournament->tournament_type === 'groups_single_elimination') ? 'Vyřazovací pavouk + Zápas o 3. místo' : 'Vyřazovací pavouk' }}
                             </button>
                         </li>
                     @endif
                 </ul>
 
                 <div class="tab-content" id="bracketTabContent">
-                    @if(in_array($tournament->format, ['double_elimination', 'free_double_elimination']))
+                    @if($tournament->isDoubleElimination())
                     {{-- 1. ZÁLOŽKA: VŠECHNO NA JEDNÉ STRÁNCE --}}
                     <div class="tab-pane fade show active" id="tab-all" role="tabpanel">
                         
@@ -630,11 +792,12 @@
 </div>
 @endsection
 
-@if(in_array($tournament->format, ['free_oneway_elimination', 'free_double_elimination']) && !$tournament->is_seeding_finalized)
+@if((in_array($tournament->format, ['free_oneway_elimination', 'free_double_elimination']) || ($tournament->format === 'groups' && $tournament->playoff_generated)) && !$tournament->is_seeding_finalized)
 @push('scripts')
 <script>
 document.addEventListener('DOMContentLoaded', function () {
     const allPlayers = @json($allPlayers->map(fn($p) => ['id' => $p->id, 'name' => $p->name]) ?? []);
+    const tournamentPlayers = @json($tournamentPlayers ?? []);
     let assignedPlayerIds = @json($seedingStatus['assigned_player_ids'] ?? []);
     let seedingStatus = @json($seedingStatus ?? []);
 
@@ -652,16 +815,62 @@ document.addEventListener('DOMContentLoaded', function () {
         return div.innerHTML;
     }
 
+    // Build options HTML for seeding slot select
+    function buildSelectOptionsHtml(selectedPlayerId = null) {
+        let html = '<option value="">-- Vyberte hráče --</option>';
+        const assignedSet = new Set(assignedPlayerIds.map(id => parseInt(id, 10)));
+
+        if (tournamentPlayers && tournamentPlayers.length > 0) {
+            html += '<optgroup label="Hráči z turnaje / skupin">';
+            tournamentPlayers.forEach(p => {
+                const pid = parseInt(p.id, 10);
+                if (!assignedSet.has(pid) || (selectedPlayerId && parseInt(selectedPlayerId, 10) === pid)) {
+                    const sel = (selectedPlayerId && parseInt(selectedPlayerId, 10) === pid) ? 'selected' : '';
+                    html += `<option value="${pid}" ${sel}>${escapeHtml(p.label || p.name)}</option>`;
+                }
+            });
+            html += '</optgroup>';
+        }
+
+        if (allPlayers && allPlayers.length > 0) {
+            html += '<optgroup label="Všichni hráči v databázi">';
+            const tourneyIds = new Set((tournamentPlayers || []).map(tp => parseInt(tp.id, 10)));
+            allPlayers.forEach(p => {
+                const pid = parseInt(p.id, 10);
+                if ((!assignedSet.has(pid) || (selectedPlayerId && parseInt(selectedPlayerId, 10) === pid)) && !tourneyIds.has(pid)) {
+                    const sel = (selectedPlayerId && parseInt(selectedPlayerId, 10) === pid) ? 'selected' : '';
+                    html += `<option value="${pid}" ${sel}>${escapeHtml(p.name)}</option>`;
+                }
+            });
+            html += '</optgroup>';
+        }
+
+        return html;
+    }
+
+    // Refresh all empty slot selects on the page with remaining available players
+    function refreshAllEmptySlotSelects() {
+        document.querySelectorAll('.seeding-slot-select').forEach(select => {
+            const currentVal = select.value;
+            select.innerHTML = buildSelectOptionsHtml(currentVal);
+            select.value = currentVal;
+        });
+    }
+
     // Rebuild options in datalist
     function buildDatalist() {
         if (!datalist) return;
         datalist.innerHTML = '';
-        const assignedSet = new Set(assignedPlayerIds.map(id => parseInt(id)));
-        allPlayers.forEach(p => {
-            if (!assignedSet.has(p.id)) {
+        const assignedSet = new Set(assignedPlayerIds.map(id => parseInt(id, 10)));
+        const pool = (tournamentPlayers && tournamentPlayers.length > 0)
+            ? tournamentPlayers.concat(allPlayers.filter(ap => !tournamentPlayers.some(tp => parseInt(tp.id, 10) === parseInt(ap.id, 10))))
+            : allPlayers;
+        pool.forEach(p => {
+            const pid = parseInt(p.id, 10);
+            if (!assignedSet.has(pid)) {
                 const opt = document.createElement('option');
                 opt.value = p.name;
-                opt.setAttribute('data-id', p.id);
+                opt.setAttribute('data-id', pid);
                 datalist.appendChild(opt);
             }
         });
@@ -699,13 +908,13 @@ document.addEventListener('DOMContentLoaded', function () {
         const badgeEl = document.getElementById(`match-status-badge-${matchId}`);
         if (!badgeEl) return;
 
-        if (matchData.player1 && matchData.player2) {
+        if (matchData && matchData.player1 && matchData.player2) {
             badgeEl.innerHTML = `
                 <span class="badge bg-success text-white py-1 text-center" style="font-size: 0.7rem;">
                     <i class="mdi mdi-check"></i> Připraven zápas
                 </span>
             `;
-        } else if (matchData.player1 || matchData.player2) {
+        } else if (matchData && (matchData.player1 || matchData.player2)) {
             badgeEl.innerHTML = `
                 <span class="badge bg-info text-white py-1 text-center" style="font-size: 0.7rem;">
                     <i class="mdi mdi-arrow-right-circle-outline"></i> 1 hráč (Volný los)
@@ -725,13 +934,14 @@ document.addEventListener('DOMContentLoaded', function () {
         const container = document.getElementById(`slot-container-${matchId}-${slotNum}`);
         if (!container) return;
 
+        const displayName = player.name || (player.label ? player.label.split('(')[0].trim() : '');
         container.innerHTML = `
             <div class="d-flex align-items-center justify-content-between p-1 px-2 border rounded bg-light mb-1">
-                <div class="d-flex align-items-center text-truncate me-1">
-                    <span class="badge bg-primary me-2" style="font-size: 0.65rem;">Slot ${slotNum}</span>
-                    <span class="fw-bold text-dark text-truncate text-small" title="${escapeHtml(player.name)}">${escapeHtml(player.name)}</span>
+                <div class="d-flex align-items-center text-truncate me-1" style="min-width: 0; flex: 1 1 auto;">
+                    <span class="badge bg-primary me-2 flex-shrink-0" style="font-size: 0.65rem;">Slot ${slotNum}</span>
+                    <span class="fw-bold text-dark text-truncate text-small" title="${escapeHtml(displayName)}">${escapeHtml(displayName)}</span>
                 </div>
-                <button type="button" class="btn btn-outline-danger btn-xs p-0 px-1 btn-clear-seeding-slot" data-match-id="${matchId}" data-slot="${slotNum}" title="Odebrat hráče">
+                <button type="button" class="btn btn-outline-danger btn-xs p-0 px-1 btn-clear-seeding-slot flex-shrink-0" data-match-id="${matchId}" data-slot="${slotNum}" title="Odebrat hráče">
                     <i class="mdi mdi-close"></i>
                 </button>
             </div>
@@ -743,7 +953,7 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     }
 
-    // Render empty slot input
+    // Render empty slot input (uses select dropdown)
     function renderSlotEmpty(matchId, slotNum) {
         const container = document.getElementById(`slot-container-${matchId}-${slotNum}`);
         if (!container) return;
@@ -751,27 +961,91 @@ document.addEventListener('DOMContentLoaded', function () {
         container.innerHTML = `
             <div class="input-group input-group-sm mb-1">
                 <span class="input-group-text bg-light text-muted fw-bold p-1 px-2" style="font-size: 0.7rem;">S${slotNum}</span>
-                <input type="text" list="seeding-players-datalist" class="form-control form-control-sm seeding-slot-input" placeholder="Vyberte hráče..." data-match-id="${matchId}" data-slot="${slotNum}" autocomplete="off" style="font-size: 0.8rem;">
+                <select class="form-select form-select-sm seeding-slot-select" data-match-id="${matchId}" data-slot="${slotNum}" style="font-size: 0.82rem;">
+                    ${buildSelectOptionsHtml()}
+                </select>
             </div>
         `;
 
-        const input = container.querySelector('.seeding-slot-input');
-        if (input) {
-            input.addEventListener('change', () => handleSlotChange(input));
+        const select = container.querySelector('.seeding-slot-select');
+        if (select) {
+            select.addEventListener('change', () => handleSlotSelectChange(select));
         }
     }
 
-    // Handler when user selects a player in an input
-    async function handleSlotChange(input) {
+    // Handler when user selects a player in a dropdown
+    async function handleSlotSelectChange(select) {
+        const matchId = select.dataset.matchId;
+        const slotNum = select.dataset.slot;
+        const val = select.value;
+        if (!val) return;
+
+        const playerId = parseInt(val, 10);
+        let player = tournamentPlayers.find(p => parseInt(p.id, 10) === playerId);
+        if (!player) {
+            player = allPlayers.find(p => parseInt(p.id, 10) === playerId);
+        }
+        if (!player) return;
+
+        select.disabled = true;
+
+        try {
+            const response = await fetch("{{ route('tournaments.assignSlot', $tournament->id) }}", {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                    'X-CSRF-TOKEN': '{{ csrf_token() }}',
+                    'X-Requested-With': 'XMLHttpRequest'
+                },
+                body: JSON.stringify({
+                    match_id: matchId,
+                    slot: slotNum,
+                    player_id: playerId
+                })
+            });
+
+            const data = await response.json();
+
+            if (!response.ok || !data.success) {
+                alert(data.message || 'Chyba při přiřazení hráče.');
+                select.disabled = false;
+                select.value = '';
+                return;
+            }
+
+            assignedPlayerIds = data.seeding_status.assigned_player_ids;
+            seedingStatus = data.seeding_status;
+
+            buildDatalist();
+            updateControlCard(seedingStatus);
+            updateMatchBadge(matchId, data.match);
+            renderSlotAssigned(matchId, slotNum, player);
+            refreshAllEmptySlotSelects();
+
+        } catch (err) {
+            console.error(err);
+            alert('Došlo k chybě při komunikaci se serverem.');
+            select.disabled = false;
+            select.value = '';
+        }
+    }
+
+    // Handler for text input fallback
+    async function handleSlotInputChange(input) {
         const matchId = input.dataset.matchId;
         const slotNum = input.dataset.slot;
         const val = input.value.trim();
 
         if (!val) return;
 
-        const player = allPlayers.find(p => p.name.toLowerCase() === val.toLowerCase());
+        let player = tournamentPlayers.find(p => (p.name && p.name.toLowerCase() === val.toLowerCase()));
         if (!player) {
-            alert(`Hráč se jménem "${val}" nebyl v databázi nalezen. Vyberte prosím existujícího hráče z našeptávače.`);
+            player = allPlayers.find(p => p.name.toLowerCase() === val.toLowerCase());
+        }
+
+        if (!player) {
+            alert(`Hráč se jménem "${val}" nebyl v databázi nalezen. Vyberte prosím existujícího hráče.`);
             input.value = '';
             return;
         }
@@ -816,6 +1090,7 @@ document.addEventListener('DOMContentLoaded', function () {
             updateControlCard(seedingStatus);
             updateMatchBadge(matchId, data.match);
             renderSlotAssigned(matchId, slotNum, player);
+            refreshAllEmptySlotSelects();
 
         } catch (err) {
             console.error(err);
@@ -863,6 +1138,7 @@ document.addEventListener('DOMContentLoaded', function () {
             updateControlCard(seedingStatus);
             updateMatchBadge(matchId, data.match);
             renderSlotEmpty(matchId, slotNum);
+            refreshAllEmptySlotSelects();
 
         } catch (err) {
             console.error(err);
@@ -871,9 +1147,13 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     }
 
-    // Initial event binding for already rendered inputs and clear buttons
+    // Initial event binding for select dropdowns, inputs, and clear buttons
+    document.querySelectorAll('.seeding-slot-select').forEach(select => {
+        select.addEventListener('change', () => handleSlotSelectChange(select));
+    });
+
     document.querySelectorAll('.seeding-slot-input').forEach(input => {
-        input.addEventListener('change', () => handleSlotChange(input));
+        input.addEventListener('change', () => handleSlotInputChange(input));
     });
 
     document.querySelectorAll('.btn-clear-seeding-slot').forEach(btn => {

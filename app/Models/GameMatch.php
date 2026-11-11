@@ -17,6 +17,8 @@ class GameMatch extends Model
         'round',
         'round_name',
         'match_number',
+        'target',
+        'scheduled_time',
         'player1_id',
         'player2_id',
         'winner_id',
@@ -42,6 +44,36 @@ class GameMatch extends Model
         'is_third_place' => 'boolean',
         'is_bye' => 'boolean',
     ];
+
+    /**
+     * Get CSS target color class for the given target string.
+     */
+    public static function getTargetColorClass(?string $target): string
+    {
+        if (!$target) return '';
+        if (preg_match('/(?:ter[čc]|board|target)\s*(\d+)/i', $target, $m)) {
+            $num = ((int) $m[1] - 1) % 8 + 1;
+            return "target-color-{$num}";
+        }
+        if (is_numeric($target)) {
+            $num = ((int) $target - 1) % 8 + 1;
+            return "target-color-{$num}";
+        }
+        $num = (abs(crc32($target)) % 8) + 1;
+        return "target-color-{$num}";
+    }
+
+    /**
+     * Get short label for target badge (e.g. "Terč 1" -> "T1").
+     */
+    public static function getTargetShortLabel(?string $target): string
+    {
+        if (!$target) return '';
+        if (preg_match('/(?:ter[čc]|board|target)\s*(\d+)/i', $target, $m)) {
+            return "T{$m[1]}";
+        }
+        return mb_substr($target, 0, 4);
+    }
 
     public function tournament(): BelongsTo
     {

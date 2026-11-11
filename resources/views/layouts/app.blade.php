@@ -49,6 +49,66 @@
         .form-select, .select2-container--bootstrap {
             border-radius: 4px;
         }
+
+        /* 1. Fixace sidebaru - nezávislý posun obsahu */
+        .container-scroller {
+            overflow: visible !important;
+        }
+        .page-body-wrapper {
+            min-height: calc(100vh - 70px);
+        }
+        @media (min-width: 992px) {
+            .sidebar {
+                position: sticky !important;
+                top: 70px !important;
+                height: calc(100vh - 70px) !important;
+                overflow-y: auto !important;
+                z-index: 999;
+                flex-shrink: 0;
+                transition: width 0.25s ease, margin 0.25s ease;
+            }
+            .sidebar::-webkit-scrollbar {
+                width: 5px;
+            }
+            .sidebar::-webkit-scrollbar-track {
+                background: transparent;
+            }
+            .sidebar::-webkit-scrollbar-thumb {
+                background: rgba(182, 109, 255, 0.25);
+                border-radius: 4px;
+            }
+            .sidebar::-webkit-scrollbar-thumb:hover {
+                background: rgba(182, 109, 255, 0.6);
+            }
+            .main-panel {
+                flex-grow: 1;
+                min-width: 0;
+                width: calc(100% - 260px);
+                min-height: calc(100vh - 70px);
+            }
+            body.sidebar-icon-only .main-panel {
+                width: calc(100% - 70px);
+            }
+        }
+        @media (max-width: 991px) {
+            /* Mobilní offcanvas - zachování původního chování */
+            .sidebar-offcanvas {
+                position: fixed;
+                max-height: calc(100vh - 70px);
+                top: 70px;
+                bottom: 0;
+                overflow-y: auto;
+                right: -260px;
+                transition: right 0.25s ease-out;
+                z-index: 1040;
+            }
+            .sidebar-offcanvas.active {
+                right: 0 !important;
+            }
+            .main-panel {
+                width: 100% !important;
+            }
+        }
     </style>
     @stack('styles')
 </head>

@@ -4,6 +4,40 @@
 
 @push('styles')
 <style>
+    /* Styly pro vybraného hráče v pravém sidebaru */
+    .selected-player-item {
+        background: #ffffff;
+        border: 1px solid #e7eaf3;
+        border-radius: 8px;
+        padding: 8px 12px;
+        margin-bottom: 8px;
+        transition: all 0.2s ease-in-out;
+    }
+    .selected-player-item:hover {
+        border-color: #b66dff;
+        background: #fafbff;
+    }
+
+    /* Řádky tabulky hráčů */
+    .player-table-row {
+        cursor: pointer;
+        transition: background-color 0.15s ease-in-out;
+    }
+    .player-table-row:hover {
+        background-color: #f7f4fd !important;
+    }
+    .player-table-row.is-selected {
+        background-color: #f0eaff !important;
+    }
+
+    /* Sticky pravý sidebar */
+    .sticky-sidebar {
+        position: -webkit-sticky;
+        position: sticky;
+        top: 85px;
+        z-index: 10;
+    }
+
     /* Styly pro interaktivní karty skupin a Drag & Drop */
     .group-drop-zone {
         min-height: 140px;
@@ -43,21 +77,6 @@
         transform: scale(0.98);
         border-color: #7922ff;
     }
-    .player-select-card {
-        cursor: pointer;
-        transition: all 0.15s ease;
-        border: 1px solid #e7eaf3;
-        border-radius: 8px;
-    }
-    .player-select-card:hover {
-        background-color: #f8f7ff;
-        border-color: #b66dff;
-    }
-    .player-select-card.selected {
-        background-color: #f1e9ff;
-        border-color: #7922ff;
-        font-weight: 600;
-    }
     .group-card {
         border-radius: 10px;
         border: 1px solid #e7eaf3;
@@ -96,6 +115,25 @@
     }
 </style>
 @endpush
+
+@php
+    $oldPlayerIds = [];
+    if (old('players')) {
+        $oldPlayerIds = (array) old('players');
+    } elseif (old('player_ids')) {
+        $oldPlayerIds = (array) old('player_ids');
+    } elseif (old('groups')) {
+        foreach ((array) old('groups') as $oldGroup) {
+            if (!empty($oldGroup['player_ids'])) {
+                foreach ((array) $oldGroup['player_ids'] as $pId) {
+                    $oldPlayerIds[] = (int) $pId;
+                }
+            }
+        }
+    }
+    $oldPlayerIds = array_values(array_unique(array_map('intval', $oldPlayerIds)));
+    $oldGroups = old('groups', []);
+@endphp
 
 @section('content')
 <div class="page-header">
@@ -186,6 +224,9 @@
                                 <span class="input-group-text bg-light"><i class="mdi mdi-calendar-text text-primary"></i></span>
                                 <input type="number" class="form-control form-control-lg @error('season_year') is-invalid @enderror" id="season-year" name="season_year" value="{{ old('season_year', date('Y')) }}" min="2020" max="2100" required>
                             </div>
+                            @error('season_year')
+                                <div class="text-danger text-small mt-1">{{ $message }}</div>
+                            @enderror
                         </div>
 
                         <div class="col-md-2">
@@ -196,10 +237,41 @@
                                 <span class="input-group-text bg-light"><i class="mdi mdi-numeric text-primary"></i></span>
                                 <input type="number" class="form-control form-control-lg @error('best_of_legs') is-invalid @enderror" id="best-of-legs" name="best_of_legs" value="{{ old('best_of_legs', 3) }}" min="1" max="21" required>
                             </div>
+                            @error('best_of_legs')
+                                <div class="text-danger text-small mt-1">{{ $message }}</div>
+                            @enderror
                         </div>
 
-                        <div class="col-12 mt-2">
-                            <div class="form-check form-switch ps-0 d-flex align-items-center gap-2">
+                        <!-- Formát turnaje jako kompaktní Dropdown -->
+                        <div class="col-md-6 mt-2">
+                            <label for="tournament-type" class="form-label fw-bold text-dark d-flex align-items-center gap-2">
+                                <i class="mdi mdi-format-list-bulleted-type text-primary"></i> Formát turnaje:
+                            </label>
+                            <div class="input-group">
+                                <span class="input-group-text bg-light"><i class="mdi mdi-sitemap text-primary"></i></span>
+                                <select class="form-select form-select-lg fw-semibold @error('tournament_type') is-invalid @enderror" id="tournament-type" name="tournament_type">
+                                    <option id="format-groups-only" value="groups_only" {{ old('tournament_type', 'groups_only') === 'groups_only' ? 'selected' : '' }}>
+                                        Čistě skupiny
+                                    </option>
+                                    <option id="format-groups-single" value="groups_single_elimination" {{ old('tournament_type') === 'groups_single_elimination' ? 'selected' : '' }}>
+                                        Skupiny + navazující jednostranný pavouk
+                                    </option>
+                                    <option id="format-groups-double" value="groups_double_elimination" {{ old('tournament_type') === 'groups_double_elimination' ? 'selected' : '' }}>
+                                        Skupiny + navazující oboustranný pavouk
+                                    </option>
+                                </select>
+                            </div>
+                            <small class="text-muted d-block mt-1" id="tournament-type-desc">
+                                Pouze základní skupiny a tabulky. Každý hráč odehraje zápas se všemi soupeři ve své skupině (Round-Robin).
+                            </small>
+                            @error('tournament_type')
+                                <div class="text-danger text-small mt-1">{{ $message }}</div>
+                            @enderror
+                        </div>
+
+                        <!-- Započítávání do žebříčku -->
+                        <div class="col-md-6 mt-2 d-flex align-items-center">
+                            <div class="form-check form-switch ps-0 d-flex align-items-center gap-2 mt-md-3">
                                 <input type="hidden" name="counts_for_ranking" value="0">
                                 <input class="form-check-input ms-0 me-2" type="checkbox" name="counts_for_ranking" value="1" id="counts-for-ranking" {{ old('counts_for_ranking', '1') == '1' ? 'checked' : '' }} style="width: 2.4em; height: 1.25em; cursor: pointer;">
                                 <div>
@@ -218,82 +290,103 @@
 
     {{-- KROK 2: VÝBĚR HRÁČŮ A NASTAVENÍ POČTU SKUPIN --}}
     <div class="row mb-4">
-        {{-- LEVÁ ČÁST: SEZNAM HRÁČŮ --}}
-        <div class="col-lg-7">
+        {{-- LEVÁ ČÁST (col-lg-8): TABULKA HRÁČŮ S VYHLEDÁVÁNÍM --}}
+        <div class="col-lg-8">
             <div class="card shadow-sm border-0 h-100">
                 <div class="card-header bg-white py-3 border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2">
                     <div>
-                        <h5 class="card-title text-primary fw-bold mb-0">
-                            <i class="mdi mdi-account-multiple-check text-success me-2"></i> Výběr hráčů do turnaje
-                        </h5>
-                        <small class="text-muted">Kliknutím na hráče ho vyberte nebo odeberte</small>
+                        <h4 class="card-title text-primary fw-bold mb-1 fs-5">
+                            <i class="mdi mdi-account-group text-primary me-2"></i> Seznam hráčů v databázi
+                        </h4>
+                        <p class="card-description mb-0 text-muted" style="font-size: 0.85rem;">
+                            Kliknutím na řádek přidáte nebo odeberete hráče z turnaje.
+                        </p>
                     </div>
-                    <div class="d-flex gap-2">
-                        <button type="button" class="btn btn-outline-primary btn-sm" id="btn-select-all">
-                            <i class="mdi mdi-check-all me-1"></i> Vybrat všechny
+                    <div class="d-flex flex-wrap gap-1">
+                        <button type="button" class="btn btn-outline-primary btn-sm" id="btn-quick-8" title="Vybrat prvních 8 hráčů">Vybrat 8</button>
+                        <button type="button" class="btn btn-outline-primary btn-sm" id="btn-quick-16" title="Vybrat prvních 16 hráčů">Vybrat 16</button>
+                        <button type="button" class="btn btn-outline-primary btn-sm" id="btn-select-all" title="Vybrat všechny filtrované hráče">
+                            <i class="mdi mdi-check-all me-1"></i> Vybrat vše
                         </button>
-                        <button type="button" class="btn btn-outline-secondary btn-sm" id="btn-deselect-all">
+                        <button type="button" class="btn btn-outline-secondary btn-sm" id="btn-deselect-all" title="Zrušit celý výběr">
                             <i class="mdi mdi-close me-1"></i> Zrušit výběr
                         </button>
                     </div>
                 </div>
 
                 <div class="card-body p-3">
-                    <div class="mb-3">
-                        <div class="input-group">
-                            <span class="input-group-text bg-light"><i class="mdi mdi-magnify text-primary"></i></span>
-                            <input type="text" class="form-control" id="player-search-input" placeholder="Rychlé vyhledání hráče podle jména...">
-                        </div>
+                    {{-- Hledací pole pro okamžitou filtraci --}}
+                    <div class="input-group mb-3">
+                        <span class="input-group-text bg-white"><i class="mdi mdi-magnify text-primary"></i></span>
+                        <input type="text" id="player-table-search" class="form-control" placeholder="Rychlé fulltext hledání hráče podle jména..." autocomplete="off">
+                        <button type="button" class="btn btn-light border" id="btn-clear-table-search" title="Vymazat filtr">
+                            <i class="mdi mdi-close"></i>
+                        </button>
                     </div>
 
-                    <div class="row g-2" id="players-list-grid" style="max-height: 380px; overflow-y: auto;">
-                        @foreach($players as $p)
-                            <div class="col-md-6 player-item-wrapper" data-name="{{ mb_strtolower($p['name']) }}">
-                                <div class="p-2 player-select-card d-flex align-items-center justify-content-between" data-id="{{ $p['id'] }}">
-                                    <div class="d-flex align-items-center text-truncate me-2">
-                                        <div class="rounded-circle bg-primary text-white d-flex align-items-center justify-content-center me-2 fw-bold" style="width: 32px; height: 32px; min-width: 32px; font-size: 0.8rem;">
-                                            {{ mb_substr($p['name'], 0, 1) }}
-                                        </div>
-                                        <div class="text-truncate">
-                                            <div class="player-name-label text-truncate text-dark" title="{{ $p['name'] }}">{{ $p['name'] }}</div>
-                                            <small class="text-muted" style="font-size: 0.72rem;">
-                                                <i class="mdi {{ $p['gender'] === 'female' ? 'mdi-gender-female text-danger' : 'mdi-gender-male text-primary' }}"></i>
-                                                {{ $p['gender_label'] }}
-                                            </small>
-                                        </div>
-                                    </div>
-                                    <div class="form-check m-0 p-0">
-                                        <input class="form-check-input player-checkbox" type="checkbox" value="{{ $p['id'] }}" data-name="{{ $p['name'] }}" data-gender="{{ $p['gender'] }}" data-gender-label="{{ $p['gender_label'] }}" style="pointer-events: none;">
-                                    </div>
-                                </div>
-                            </div>
-                        @endforeach
+                    {{-- Tabulka hráčů --}}
+                    <div class="table-responsive" style="max-height: 480px; overflow-y: auto;">
+                        <table class="table table-hover align-middle mb-0" id="players-table">
+                            <thead class="table-light sticky-top">
+                                <tr>
+                                    <th>Jméno a příjmení</th>
+                                    <th class="text-center" style="width: 140px;">Zápasy / Výhry</th>
+                                    <th class="text-center" style="width: 130px;">Stav</th>
+                                    <th class="text-end" style="width: 80px;">Výběr</th>
+                                </tr>
+                            </thead>
+                            <tbody id="players-table-body">
+                                {{-- Dynamicky generováno JavaScriptem --}}
+                            </tbody>
+                        </table>
                     </div>
-                </div>
 
-                <div class="card-footer bg-light py-2 d-flex justify-content-between align-items-center">
-                    <span class="text-muted fw-bold">
-                        Vybráno: <span id="selected-count-badge" class="badge bg-primary fs-6">0</span> hráčů
-                    </span>
-                    <span class="text-muted text-small">
-                        Minimum pro skupiny: <strong>4 hráči</strong>
-                    </span>
+                    <div class="d-flex justify-content-between align-items-center text-muted text-small mt-2 pt-2 border-top">
+                        <span id="table-total-count">Celkem v databázi: {{ count($players) }} hráčů</span>
+                        <span id="table-visible-count" class="badge bg-light text-muted">Zobrazeno: {{ count($players) }}</span>
+                    </div>
                 </div>
             </div>
         </div>
 
-        {{-- PRAVÁ ČÁST: NASTAVENÍ SKUPIN A TLAČÍTKO PRO LOS --}}
-        <div class="col-lg-5">
-            <div class="card shadow-sm border-0 h-100">
-                <div class="card-header bg-white py-3 border-bottom">
-                    <h5 class="card-title text-primary fw-bold mb-0">
-                        <i class="mdi mdi-dice-multiple text-warning me-2"></i> Konfigurace rozlosování
-                    </h5>
+        {{-- PRAVÁ ČÁST (col-lg-4): STICKY SIDEBAR S VYBRANÝMI HRÁČI A KONFIGURACÍ SKUPIN --}}
+        <div class="col-lg-4">
+            <div class="sticky-sidebar">
+                {{-- KARTA 1: VYBRANÍ HRÁČI --}}
+                <div class="card shadow-sm border-0 mb-3">
+                    <div class="card-body p-3">
+                        <div class="d-flex justify-content-between align-items-center pb-2 border-bottom mb-3">
+                            <div>
+                                <h5 class="card-title mb-0 text-dark fw-bold">
+                                    <i class="mdi mdi-account-multiple-check text-primary me-1"></i> Vybraní hráči
+                                </h5>
+                                <div class="text-muted fw-bold mt-1" id="sidebar-count-text" style="font-size: 0.85rem;">Počet hráčů: 0</div>
+                            </div>
+                            <div class="d-flex align-items-center gap-2">
+                                <span id="sidebar-count-badge" class="badge bg-secondary">0</span>
+                                <button type="button" class="btn btn-outline-danger btn-xs py-1 px-2" id="btn-clear-selection" style="display: none;" title="Zrušit celý výběr">
+                                    <i class="mdi mdi-close"></i>
+                                </button>
+                            </div>
+                        </div>
+
+                        {{-- Seznam vybraných hráčů --}}
+                        <div id="sidebar-players-list" class="sidebar-list-container" style="max-height: 240px; overflow-y: auto;">
+                            {{-- Dynamicky generováno JavaScriptem --}}
+                        </div>
+                    </div>
                 </div>
-                <div class="card-body p-4 d-flex flex-column justify-content-between">
-                    <div>
-                        <div class="mb-4">
-                            <label for="groups-count-input" class="form-label fw-bold text-dark fs-6">
+
+                {{-- KARTA 2: KONFIGURACE ROZLOSOVÁNÍ --}}
+                <div class="card shadow-sm border-0">
+                    <div class="card-header bg-white py-3 border-bottom">
+                        <h5 class="card-title text-primary fw-bold mb-0">
+                            <i class="mdi mdi-dice-multiple text-warning me-2"></i> Konfigurace rozlosování
+                        </h5>
+                    </div>
+                    <div class="card-body p-3">
+                        <div class="mb-3">
+                            <label for="groups-count-input" class="form-label fw-bold text-dark fs-6 mb-1">
                                 Počet základních skupin <span class="text-danger">*</span>
                             </label>
                             <div class="input-group input-group-lg">
@@ -302,17 +395,17 @@
                                 <button type="button" class="btn btn-outline-secondary px-3" id="btn-inc-groups"><i class="mdi mdi-plus"></i></button>
                             </div>
                             <small class="text-muted mt-1 d-block">
-                                <i class="mdi mdi-information-outline text-primary me-1"></i> Vyberte 1 až 26 skupin (A, B, C...).
+                                <i class="mdi mdi-information-outline text-primary me-1"></i> Zvolte 1 až 26 skupin (A, B, C...).
                             </small>
                         </div>
 
                         {{-- DYNAMICKÝ NÁHLED BALANCOVÁNÍ --}}
-                        <div class="p-3 bg-light rounded border mb-4">
+                        <div class="p-3 bg-light rounded border mb-3">
                             <div class="fw-bold text-dark mb-1 d-flex align-items-center justify-content-between">
-                                <span><i class="mdi mdi-scale-balance text-primary me-1"></i> Rozložení hráčů do skupin:</span>
-                                <span class="badge bg-success" id="balance-status-badge">Připraveno</span>
+                                <span style="font-size: 0.85rem;"><i class="mdi mdi-scale-balance text-primary me-1"></i> Rozložení do skupin:</span>
+                                <span class="badge bg-secondary" id="balance-status-badge">Nevybráni hráči</span>
                             </div>
-                            <p class="text-muted text-small mb-2" id="balance-explanation">
+                            <p class="text-muted text-small mb-2" id="balance-explanation" style="font-size: 0.8rem;">
                                 Vyberte hráče a zvolte počet skupin pro náhled rovnoměrného rozložení.
                             </p>
                             <div class="d-flex flex-wrap gap-2" id="balance-preview-chips">
@@ -321,17 +414,15 @@
                         </div>
 
                         {{-- CHYBOVÉ HLÁŠENÍ PRO LOSOVÁNÍ --}}
-                        <div class="alert alert-danger py-2 d-none" id="draw-error-alert">
+                        <div class="alert alert-danger py-2 d-none mb-3" id="draw-error-alert" style="font-size: 0.85rem;">
                             <i class="mdi mdi-alert-circle me-1"></i> <span id="draw-error-text"></span>
                         </div>
-                    </div>
 
-                    <div class="d-grid gap-2">
-                        <button type="button" class="btn btn-gradient-primary btn-lg fw-bold py-3 shadow-sm" id="btn-draw-groups">
+                        <button type="button" class="btn btn-gradient-primary btn-lg fw-bold py-3 w-100 shadow-sm" id="btn-draw-groups">
                             <i class="mdi mdi-dice-multiple me-1"></i> Rozlosovat do skupin (Náhodný los)
                         </button>
-                        <small class="text-muted text-center">
-                            Algoritmus Fisher-Yates náhodně a rovnoměrně rozdělí hráče do zvoleného počtu skupin.
+                        <small class="text-muted text-center d-block mt-2" style="font-size: 0.75rem;">
+                            Algoritmus Fisher-Yates náhodně a rovnoměrně rozdělí hráče do skupin.
                         </small>
                     </div>
                 </div>
@@ -391,12 +482,31 @@
 @push('scripts')
 <script>
 document.addEventListener('DOMContentLoaded', function () {
-    // 1. Reference na prvky DOM
-    const playersGrid = document.getElementById('players-list-grid');
-    const playerSearchInput = document.getElementById('player-search-input');
+    // 1. Data ze serveru
+    const allPlayers = @json($players);
+    const initialSelected = @json($oldPlayerIds);
+    let selectedPlayerIds = new Set(initialSelected.map(id => parseInt(id, 10)));
+    const oldGroupsData = @json($oldGroups);
+
+    let searchQuery = '';
+
+    // 2. Reference na prvky DOM
+    const tableBody = document.getElementById('players-table-body');
+    const playerTableSearch = document.getElementById('player-table-search');
+    const btnClearTableSearch = document.getElementById('btn-clear-table-search');
+    const tableTotalCount = document.getElementById('table-total-count');
+    const tableVisibleCount = document.getElementById('table-visible-count');
+
+    const sidebarPlayersList = document.getElementById('sidebar-players-list');
+    const sidebarCountText = document.getElementById('sidebar-count-text');
+    const sidebarCountBadge = document.getElementById('sidebar-count-badge');
+    const btnClearSelection = document.getElementById('btn-clear-selection');
+
+    const btnQuick8 = document.getElementById('btn-quick-8');
+    const btnQuick16 = document.getElementById('btn-quick-16');
     const btnSelectAll = document.getElementById('btn-select-all');
     const btnDeselectAll = document.getElementById('btn-deselect-all');
-    const selectedCountBadge = document.getElementById('selected-count-badge');
+
     const groupsCountInput = document.getElementById('groups-count-input');
     const btnIncGroups = document.getElementById('btn-inc-groups');
     const btnDecGroups = document.getElementById('btn-dec-groups');
@@ -419,12 +529,18 @@ document.addEventListener('DOMContentLoaded', function () {
     const step2Pill = document.getElementById('step-2-pill');
     const step3Pill = document.getElementById('step-3-pill');
 
-    // 2. Stav aplikace
-    let currentGroups = []; // Array of group objects: { order, letter, name, players: [ { id, name, gender, gender_label } ] }
+    // 3. Stav aplikace
+    let currentGroups = []; // Array of { order, letter, name, players: [ { id, name, gender, genderLabel } ] }
     let draggedPlayerId = null;
     let draggedFromGroupIdx = null;
 
-    // 3. Pomocná funkce pro písmena skupin (0 => A, 1 => B ... 25 => Z, 26 => AA ...)
+    function escapeHtml(text) {
+        if (!text) return '';
+        const map = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' };
+        return String(text).replace(/[&<>"']/g, function(m) { return map[m]; });
+    }
+
+    // 4. Pomocná funkce pro písmena skupin (0 => A, 1 => B ... 25 => Z, 26 => AA ...)
     function getGroupLetter(index) {
         let letters = '';
         let i = index + 1;
@@ -436,24 +552,180 @@ document.addEventListener('DOMContentLoaded', function () {
         return letters;
     }
 
-    // 4. Získání vybraných hráčů
-    function getSelectedPlayers() {
-        const checkboxes = document.querySelectorAll('.player-checkbox:checked');
-        return Array.from(checkboxes).map(cb => ({
-            id: parseInt(cb.value),
-            name: cb.dataset.name,
-            gender: cb.dataset.gender,
-            genderLabel: cb.dataset.genderLabel
-        }));
+    // 5. Filtrování hráčů pro tabulku
+    function getFilteredPlayers() {
+        if (!searchQuery.trim()) {
+            return allPlayers;
+        }
+        const q = searchQuery.toLowerCase().trim();
+        return allPlayers.filter(p => (p.name || '').toLowerCase().includes(q));
     }
 
-    // 5. Aktualizace náhledu vyvážení (Balance Preview)
-    function updateBalancePreview() {
-        const players = getSelectedPlayers();
-        const total = players.length;
-        const groupsCount = parseInt(groupsCountInput.value) || 1;
+    // 6. Vykreslení tabulky hráčů
+    function renderTable() {
+        const filtered = getFilteredPlayers();
+        tableBody.innerHTML = '';
 
-        selectedCountBadge.textContent = total;
+        tableTotalCount.textContent = `Celkem v databázi: ${allPlayers.length} hráčů`;
+        tableVisibleCount.textContent = `Zobrazeno: ${filtered.length}`;
+
+        if (filtered.length === 0) {
+            const tr = document.createElement('tr');
+            tr.innerHTML = `
+                <td colspan="4" class="text-center py-4 text-muted">
+                    <i class="mdi mdi-account-off fs-2 d-block mb-1 text-muted"></i>
+                    Žádný hráč neodpovídá výrazu "${escapeHtml(searchQuery)}".
+                </td>
+            `;
+            tableBody.appendChild(tr);
+            return;
+        }
+
+        filtered.forEach(p => {
+            const isSelected = selectedPlayerIds.has(p.id);
+            const tr = document.createElement('tr');
+            tr.className = `player-table-row ${isSelected ? 'table-primary is-selected' : ''}`;
+            tr.setAttribute('data-id', p.id);
+
+            const matchesCount = typeof p.matches_count !== 'undefined' ? p.matches_count : 0;
+            const winsCount = typeof p.wins_count !== 'undefined' ? p.wins_count : 0;
+            const initial = p.name ? p.name.charAt(0).toUpperCase() : '?';
+
+            tr.innerHTML = `
+                <td>
+                    <div class="d-flex align-items-center">
+                        <div class="rounded-circle bg-primary text-white d-flex align-items-center justify-content-center me-2 fw-bold" style="width: 32px; height: 32px; min-width: 32px; font-size: 0.8rem;">
+                            ${initial}
+                        </div>
+                        <div>
+                            <span class="player-name fw-bold text-dark">${escapeHtml(p.name)}</span>
+                            <small class="text-muted d-block" style="font-size: 0.72rem;">
+                                <i class="mdi ${p.gender === 'female' ? 'mdi-gender-female text-danger' : 'mdi-gender-male text-primary'}"></i>
+                                ${escapeHtml(p.gender_label || (p.gender === 'female' ? 'Žena' : 'Muž'))}
+                            </small>
+                        </div>
+                    </div>
+                </td>
+                <td class="text-center">
+                    <span class="badge bg-light text-dark border px-2 py-1" style="font-size: 0.8rem;">
+                        ${matchesCount} záp. / ${winsCount} výh.
+                    </span>
+                </td>
+                <td class="text-center">
+                    ${isSelected
+                        ? `<span class="badge bg-success text-white py-1 px-2"><i class="mdi mdi-check"></i> Vybrán</span>`
+                        : `<span class="badge bg-light text-primary border py-1 px-2"><i class="mdi mdi-plus"></i> Vybrat</span>`
+                    }
+                </td>
+                <td class="text-end">
+                    <div class="form-check m-0 p-0 d-inline-block">
+                        <input class="form-check-input player-row-checkbox" type="checkbox" value="${p.id}" ${isSelected ? 'checked' : ''} style="cursor: pointer;">
+                    </div>
+                </td>
+            `;
+
+            // Kliknutí na řádek tabulky
+            tr.addEventListener('click', function (e) {
+                if (e.target.classList.contains('player-row-checkbox')) {
+                    // Checkbox byl kliknut přímo, necháme ho změnit a jen zpropagujeme stav
+                    togglePlayerSelection(p.id, e.target.checked);
+                } else {
+                    togglePlayerSelection(p.id);
+                }
+            });
+
+            tableBody.appendChild(tr);
+        });
+    }
+
+    // 7. Vykreslení pravého sidebaru s vybranými hráči
+    function renderSidebar() {
+        const count = selectedPlayerIds.size;
+
+        sidebarCountText.textContent = `Počet hráčů: ${count}`;
+        sidebarCountBadge.textContent = count;
+
+        if (count >= 4) {
+            sidebarCountBadge.className = 'badge badge-gradient-success fs-6';
+        } else if (count >= 2) {
+            sidebarCountBadge.className = 'badge badge-gradient-info fs-6';
+        } else {
+            sidebarCountBadge.className = 'badge bg-secondary fs-6';
+        }
+
+        sidebarPlayersList.innerHTML = '';
+
+        if (count === 0) {
+            btnClearSelection.style.display = 'none';
+            sidebarPlayersList.innerHTML = `
+                <div class="text-center py-4 text-muted" id="sidebar-empty-state">
+                    <i class="mdi mdi-account-group-outline fs-2 d-block mb-1 text-muted"></i>
+                    <div class="fw-bold" style="font-size: 0.9rem;">Zatím nebyl vybrán žádný hráč</div>
+                    <small class="text-muted" style="font-size: 0.78rem;">Klikněte na hráče v tabulce vlevo.</small>
+                </div>
+            `;
+        } else {
+            btnClearSelection.style.display = 'inline-block';
+
+            selectedPlayerIds.forEach(id => {
+                const player = allPlayers.find(p => p.id === id);
+                if (player) {
+                    const genderLabel = player.gender === 'female' ? 'Žena' : 'Muž';
+                    const genderBadgeClass = player.gender === 'female' ? 'bg-danger text-white' : 'bg-primary text-white';
+                    const genderIcon = player.gender === 'female' ? 'mdi-gender-female' : 'mdi-gender-male';
+                    const initial = player.name ? player.name.charAt(0).toUpperCase() : '?';
+
+                    const item = document.createElement('div');
+                    item.className = 'selected-player-item d-flex justify-content-between align-items-center';
+                    item.innerHTML = `
+                        <div class="d-flex align-items-center text-truncate me-2">
+                            <div class="rounded-circle bg-primary text-white d-flex align-items-center justify-content-center me-2 fw-bold" style="width: 26px; height: 26px; min-width: 26px; font-size: 0.75rem;">
+                                ${initial}
+                            </div>
+                            <div class="text-truncate">
+                                <span class="fw-bold text-dark text-truncate d-block" style="font-size: 0.85rem;" title="${escapeHtml(player.name)}">${escapeHtml(player.name)}</span>
+                                <span class="badge ${genderBadgeClass}" style="font-size: 0.65rem; padding: 2px 5px;">
+                                    <i class="mdi ${genderIcon} me-1"></i>${genderLabel}
+                                </span>
+                            </div>
+                        </div>
+                        <button type="button" class="btn btn-outline-danger btn-xs p-1 px-2 btn-remove-player" data-id="${player.id}" title="Odebrat z turnaje">
+                            <i class="mdi mdi-close"></i>
+                        </button>
+                    `;
+
+                    item.querySelector('.btn-remove-player').addEventListener('click', function (e) {
+                        e.stopPropagation();
+                        togglePlayerSelection(player.id, false);
+                    });
+
+                    sidebarPlayersList.appendChild(item);
+                }
+            });
+        }
+
+        updateBalancePreview();
+    }
+
+    // 8. Toggling výběru hráče
+    function togglePlayerSelection(id, forceState) {
+        id = parseInt(id, 10);
+        const shouldSelect = typeof forceState === 'boolean' ? forceState : !selectedPlayerIds.has(id);
+
+        if (shouldSelect) {
+            selectedPlayerIds.add(id);
+        } else {
+            selectedPlayerIds.delete(id);
+        }
+
+        renderTable();
+        renderSidebar();
+    }
+
+    // 9. Aktualizace náhledu vyvážení (Balance Preview)
+    function updateBalancePreview() {
+        const total = selectedPlayerIds.size;
+        const groupsCount = parseInt(groupsCountInput.value, 10) || 1;
 
         balancePreviewChips.innerHTML = '';
 
@@ -499,66 +771,65 @@ document.addEventListener('DOMContentLoaded', function () {
         balanceStatusBadge.className = 'badge bg-success';
     }
 
-    // 6. Klikání na karty hráčů pro výběr
-    playersGrid.addEventListener('click', function (e) {
-        const card = e.target.closest('.player-select-card');
-        if (!card) return;
-
-        const cb = card.querySelector('.player-checkbox');
-        cb.checked = !cb.checked;
-        card.classList.toggle('selected', cb.checked);
-        updateBalancePreview();
+    // 10. Vyhledávání v reálném čase
+    playerTableSearch.addEventListener('input', function () {
+        searchQuery = this.value;
+        renderTable();
     });
 
-    // 7. Vyhledávání hráčů v reálném čase
-    playerSearchInput.addEventListener('input', function () {
-        const query = this.value.trim().toLowerCase();
-        const wrappers = document.querySelectorAll('.player-item-wrapper');
-
-        wrappers.forEach(wrap => {
-            const name = wrap.dataset.name;
-            wrap.style.display = name.includes(query) ? '' : 'none';
-        });
+    btnClearTableSearch.addEventListener('click', function () {
+        playerTableSearch.value = '';
+        searchQuery = '';
+        renderTable();
     });
 
-    // 8. Tlačítka Vybrat vše / Zrušit výběr
+    // 11. Tlačítka pro rychlý výběr
+    btnQuick8.addEventListener('click', function () {
+        allPlayers.slice(0, 8).forEach(p => selectedPlayerIds.add(p.id));
+        renderTable();
+        renderSidebar();
+    });
+
+    btnQuick16.addEventListener('click', function () {
+        allPlayers.slice(0, 16).forEach(p => selectedPlayerIds.add(p.id));
+        renderTable();
+        renderSidebar();
+    });
+
     btnSelectAll.addEventListener('click', function () {
-        document.querySelectorAll('.player-item-wrapper').forEach(wrap => {
-            if (wrap.style.display !== 'none') {
-                const card = wrap.querySelector('.player-select-card');
-                const cb = wrap.querySelector('.player-checkbox');
-                cb.checked = true;
-                card.classList.add('selected');
-            }
-        });
-        updateBalancePreview();
+        getFilteredPlayers().forEach(p => selectedPlayerIds.add(p.id));
+        renderTable();
+        renderSidebar();
     });
 
     btnDeselectAll.addEventListener('click', function () {
-        document.querySelectorAll('.player-select-card').forEach(card => {
-            const cb = card.querySelector('.player-checkbox');
-            cb.checked = false;
-            card.classList.remove('selected');
-        });
-        updateBalancePreview();
+        selectedPlayerIds.clear();
+        renderTable();
+        renderSidebar();
     });
 
-    // 9. Tlačítka + a - pro počet skupin
+    btnClearSelection.addEventListener('click', function () {
+        selectedPlayerIds.clear();
+        renderTable();
+        renderSidebar();
+    });
+
+    // 12. Tlačítka + a - pro počet skupin
     btnIncGroups.addEventListener('click', function () {
-        let val = parseInt(groupsCountInput.value) || 1;
+        let val = parseInt(groupsCountInput.value, 10) || 1;
         if (val < 26) groupsCountInput.value = val + 1;
         updateBalancePreview();
     });
 
     btnDecGroups.addEventListener('click', function () {
-        let val = parseInt(groupsCountInput.value) || 1;
+        let val = parseInt(groupsCountInput.value, 10) || 1;
         if (val > 1) groupsCountInput.value = val - 1;
         updateBalancePreview();
     });
 
     groupsCountInput.addEventListener('input', updateBalancePreview);
 
-    // 10. Algoritmus Fisher-Yates pro náhodné zamíchání pole
+    // 13. Algoritmus Fisher-Yates pro náhodné zamíchání pole
     function fisherYatesShuffle(array) {
         const arr = [...array];
         for (let i = arr.length - 1; i > 0; i--) {
@@ -568,12 +839,21 @@ document.addEventListener('DOMContentLoaded', function () {
         return arr;
     }
 
-    // 11. Rozlosování do skupin (Frontendová / AJAX generace)
+    // 14. Rozlosování do skupin
     function executeGroupDraw() {
         drawErrorAlert.classList.add('d-none');
 
-        const players = getSelectedPlayers();
-        const groupsCount = parseInt(groupsCountInput.value) || 1;
+        const players = Array.from(selectedPlayerIds).map(id => {
+            const p = allPlayers.find(item => item.id === id);
+            return {
+                id: p.id,
+                name: p.name,
+                gender: p.gender,
+                genderLabel: p.gender_label || (p.gender === 'female' ? 'Žena' : 'Muž')
+            };
+        });
+
+        const groupsCount = parseInt(groupsCountInput.value, 10) || 1;
 
         if (players.length < 2) {
             showDrawError('Vyberte prosím minimálně 2 hráče.');
@@ -630,7 +910,7 @@ document.addEventListener('DOMContentLoaded', function () {
     btnDrawGroups.addEventListener('click', executeGroupDraw);
     btnRerollGroups.addEventListener('click', executeGroupDraw);
 
-    // 12. Vykreslení karet skupin s Drag & Drop a Quick Move
+    // 15. Vykreslení karet skupin s Drag & Drop a Quick Move
     function renderGroupCards() {
         groupsGridContainer.innerHTML = '';
 
@@ -667,10 +947,10 @@ document.addEventListener('DOMContentLoaded', function () {
                                 <div class="player-draggable" draggable="true" data-player-id="${p.id}" data-group-index="${gIdx}">
                                     <div class="d-flex align-items-center text-truncate me-2">
                                         <i class="mdi mdi-drag-vertical drag-handle me-1" title="Chytit a přetáhnout"></i>
-                                        <div class="rounded-circle bg-gradient-primary text-white d-flex align-items-center justify-content-center me-2 fw-bold" style="width: 26px; height: 26px; min-width: 26px; font-size: 0.75rem;">
+                                        <div class="rounded-circle bg-primary text-white d-flex align-items-center justify-content-center me-2 fw-bold" style="width: 26px; height: 26px; min-width: 26px; font-size: 0.75rem;">
                                             ${p.name.charAt(0)}
                                         </div>
-                                        <span class="fw-bold text-dark text-truncate text-small" title="${p.name}">${p.name}</span>
+                                        <span class="fw-bold text-dark text-truncate text-small" title="${escapeHtml(p.name)}">${escapeHtml(p.name)}</span>
                                     </div>
                                     <div class="d-flex align-items-center gap-1 flex-shrink-0">
                                         <div class="dropdown">
@@ -681,7 +961,7 @@ document.addEventListener('DOMContentLoaded', function () {
                                                 ${currentGroups.map((tg, targetGIdx) => targetGIdx !== gIdx ? `
                                                     <li>
                                                         <a class="dropdown-item btn-quick-move" href="#" data-player-id="${p.id}" data-from-group="${gIdx}" data-to-group="${targetGIdx}">
-                                                            <i class="mdi mdi-arrow-right text-primary me-1"></i> Do ${tg.name}
+                                                            <i class="mdi mdi-arrow-right text-primary me-1"></i> Do ${escapeHtml(tg.name)}
                                                         </a>
                                                     </li>
                                                 ` : '').join('')}
@@ -725,15 +1005,15 @@ document.addEventListener('DOMContentLoaded', function () {
         syncFormInputs();
     }
 
-    // 13. Nastavení HTML5 Drag and Drop událostí
+    // 16. Nastavení HTML5 Drag and Drop událostí
     function setupDragAndDrop() {
         const draggables = document.querySelectorAll('.player-draggable');
         const dropZones = document.querySelectorAll('.group-drop-zone');
 
         draggables.forEach(draggable => {
             draggable.addEventListener('dragstart', function (e) {
-                draggedPlayerId = parseInt(this.dataset.playerId);
-                draggedFromGroupIdx = parseInt(this.dataset.groupIndex);
+                draggedPlayerId = parseInt(this.dataset.playerId, 10);
+                draggedFromGroupIdx = parseInt(this.dataset.groupIndex, 10);
                 this.classList.add('dragging');
                 e.dataTransfer.effectAllowed = 'move';
                 e.dataTransfer.setData('text/plain', draggedPlayerId);
@@ -760,7 +1040,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 e.preventDefault();
                 this.classList.remove('drag-over');
 
-                const targetGroupIdx = parseInt(this.dataset.groupIndex);
+                const targetGroupIdx = parseInt(this.dataset.groupIndex, 10);
                 if (isNaN(draggedPlayerId) || isNaN(draggedFromGroupIdx) || targetGroupIdx === draggedFromGroupIdx) {
                     return;
                 }
@@ -770,21 +1050,21 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     }
 
-    // 14. Nastavení klikacích Quick Move odkazů pro snadný přesun
+    // 17. Nastavení Quick Move
     function setupQuickMove() {
         document.querySelectorAll('.btn-quick-move').forEach(btn => {
             btn.addEventListener('click', function (e) {
                 e.preventDefault();
-                const pId = parseInt(this.dataset.playerId);
-                const fromIdx = parseInt(this.dataset.fromGroup);
-                const toIdx = parseInt(this.dataset.toGroup);
+                const pId = parseInt(this.dataset.playerId, 10);
+                const fromIdx = parseInt(this.dataset.fromGroup, 10);
+                const toIdx = parseInt(this.dataset.toGroup, 10);
 
                 movePlayerBetweenGroups(pId, fromIdx, toIdx);
             });
         });
     }
 
-    // 15. Přesun hráče mezi skupinami v datovém modelu
+    // 18. Přesun hráče mezi skupinami
     function movePlayerBetweenGroups(playerId, fromGroupIdx, toGroupIdx) {
         const fromGroup = currentGroups[fromGroupIdx];
         const toGroup = currentGroups[toGroupIdx];
@@ -800,14 +1080,12 @@ document.addEventListener('DOMContentLoaded', function () {
         renderGroupCards();
     }
 
-    // 16. Synchronizace datových struktur do skrytých inputů formuláře
+    // 19. Synchronizace datových struktur do skrytých inputů formuláře
     function syncFormInputs() {
-        // Odstraníme staré skryté vstupy skupin
         const existingInputs = tournamentForm.querySelectorAll('.hidden-group-input');
         existingInputs.forEach(el => el.remove());
 
         currentGroups.forEach((group, gIdx) => {
-            // Název skupiny
             const nameInput = document.createElement('input');
             nameInput.type = 'hidden';
             nameInput.className = 'hidden-group-input';
@@ -815,8 +1093,7 @@ document.addEventListener('DOMContentLoaded', function () {
             nameInput.value = group.name;
             tournamentForm.appendChild(nameInput);
 
-            // ID hráčů ve skupině
-            group.players.forEach((player, pIdx) => {
+            group.players.forEach((player) => {
                 const pInput = document.createElement('input');
                 pInput.type = 'hidden';
                 pInput.className = 'hidden-group-input';
@@ -825,9 +1102,19 @@ document.addEventListener('DOMContentLoaded', function () {
                 tournamentForm.appendChild(pInput);
             });
         });
+
+        // Přidáme i obecné vstupy players[] pro kompatibilitu
+        selectedPlayerIds.forEach(id => {
+            const pInput = document.createElement('input');
+            pInput.type = 'hidden';
+            pInput.className = 'hidden-group-input';
+            pInput.name = 'players[]';
+            pInput.value = id;
+            tournamentForm.appendChild(pInput);
+        });
     }
 
-    // 17. Ošetření odeslání formuláře
+    // 20. Validace odeslání formuláře
     tournamentForm.addEventListener('submit', function (e) {
         if (currentGroups.length === 0) {
             e.preventDefault();
@@ -846,17 +1133,54 @@ document.addEventListener('DOMContentLoaded', function () {
         syncFormInputs();
     });
 
-    // Výchozí inicializace
-    // Automaticky předvybereme prvních 8 nebo 10 hráčů, pokud existují
-    const firstCheckboxes = document.querySelectorAll('.player-checkbox');
-    if (firstCheckboxes.length >= 4) {
-        const defaultCount = Math.min(firstCheckboxes.length, 10);
-        for (let i = 0; i < defaultCount; i++) {
-            firstCheckboxes[i].checked = true;
-            firstCheckboxes[i].closest('.player-select-card').classList.add('selected');
-        }
+    // 21. Přepínání popisu zvoleného formátu turnaje
+    const tournamentTypeSelect = document.getElementById('tournament-type');
+    const tournamentTypeDesc = document.getElementById('tournament-type-desc');
+    const typeDescriptions = {
+        'groups_only': 'Pouze základní skupiny a tabulky. Každý hráč odehraje zápas se všemi soupeři ve své skupině (Round-Robin).',
+        'groups_single_elimination': 'Základní skupiny, ze kterých nejlepší hráči postoupí do vyřazovacího pavouka (Single Elimination KO).',
+        'groups_double_elimination': 'Základní skupiny s postupem do Double Elimination (Pavouk vítězů A, poražených B a Grand Finále).'
+    };
+
+    if (tournamentTypeSelect && tournamentTypeDesc) {
+        tournamentTypeSelect.addEventListener('change', function () {
+            tournamentTypeDesc.textContent = typeDescriptions[this.value] || '';
+        });
+        tournamentTypeDesc.textContent = typeDescriptions[tournamentTypeSelect.value] || '';
     }
-    updateBalancePreview();
+
+    // 22. Inicializace při načtení stránky
+    renderTable();
+    renderSidebar();
+
+    // Pokud existují data z old('groups') po chybě validace, obnovíme je
+    if (oldGroupsData && Array.isArray(oldGroupsData) && oldGroupsData.length > 0) {
+        currentGroups = oldGroupsData.map((g, idx) => {
+            const pIds = g.player_ids || [];
+            const groupPlayers = pIds.map(pid => {
+                const found = allPlayers.find(p => p.id === parseInt(pid, 10));
+                return found ? {
+                    id: found.id,
+                    name: found.name,
+                    gender: found.gender,
+                    genderLabel: found.gender_label || (found.gender === 'female' ? 'Žena' : 'Muž')
+                } : null;
+            }).filter(Boolean);
+
+            return {
+                order: idx + 1,
+                letter: getGroupLetter(idx),
+                name: g.name || ('Skupina ' + getGroupLetter(idx)),
+                players: groupPlayers
+            };
+        });
+
+        renderGroupCards();
+        groupsResultSection.classList.remove('d-none');
+        step1Pill.className = 'step-pill completed';
+        step2Pill.className = 'step-pill active';
+        step3Pill.className = 'step-pill active';
+    }
 });
 </script>
 @endpush

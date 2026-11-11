@@ -365,6 +365,40 @@ class TournamentController extends Controller
     }
 
     /**
+     * Switch an active Single Elimination tournament to Double Elimination mid-tournament.
+     */
+    public function convertToDouble(Tournament $tournament)
+    {
+        try {
+            $service = new \App\Services\TournamentService();
+            $service->convertSingleToDoubleBracket($tournament);
+
+            $message = 'Turnaj byl úspěšně přepnut na Double Elimination. Losers bracket byl vygenerován a dosavadní výsledky byly beze změny zachovány.';
+
+            if (request()->ajax() || request()->wantsJson()) {
+                return response()->json([
+                    'success' => true,
+                    'message' => $message,
+                    'redirect_url' => route('tournaments.play', $tournament->id),
+                ]);
+            }
+
+            return redirect()->route('tournaments.play', $tournament->id)
+                ->with('success', $message);
+        } catch (\InvalidArgumentException $e) {
+            if (request()->ajax() || request()->wantsJson()) {
+                return response()->json([
+                    'success' => false,
+                    'message' => $e->getMessage(),
+                ], 422);
+            }
+
+            return redirect()->back()
+                ->with('error', $e->getMessage());
+        }
+    }
+
+    /**
      * Display the specified tournament.
      */
     public function show(Tournament $tournament)
@@ -380,9 +414,10 @@ class TournamentController extends Controller
      */
     public function play(Tournament $tournament)
     {
-        if ($tournament->format === 'groups') {
+        if ($tournament->format === 'groups' && !$tournament->playoff_generated) {
             return redirect()->route('tournaments.groups.show', $tournament->id);
         }
+        // Groups tournament with generated playoff: show bracket view with playoff context
         return $this->renderTournamentView($tournament, 'tournaments.play');
     }
 
@@ -409,7 +444,52 @@ class TournamentController extends Controller
         $standings = (new \App\Services\TournamentService())->calculateStandings($tournament);
 
         $allPlayers = Player::orderBy('name')->get();
-        $isFreeFormat = in_array($tournament->format, ['free_oneway_elimination', 'free_double_elimination']);
+
+        // Hráči turnaje (pro skupiny seřazení podle skupin a umístění)
+        $tournamentPlayers = collect();
+        if ($tournament->format === 'groups') {
+            $tournament->load([
+                'groups.players',
+                'groups.matches.player1',
+                'groups.matches.player2',
+                'groups.matches.winner',
+            ]);
+            $sortedGroups = $tournament->groups->sortBy('name');
+            foreach ($sortedGroups as $grp) {
+                $grp->recalculateStandings();
+                $grpStandings = $grp->getStandings()->sortBy('rank');
+                foreach ($grpStandings as $s) {
+                    $tournamentPlayers->push([
+                        'id' => (int) $s['player_id'],
+                        'name' => $s['name'],
+                        'group_id' => $grp->id,
+                        'group_name' => $grp->name,
+                        'rank' => (int) $s['rank'],
+                        'points' => (int) ($s['points'] ?? 0),
+                        'is_group_player' => true,
+                        'label' => "{$s['name']} ({$grp->name} – {$s['rank']}. místo, " . ($s['points'] ?? 0) . " b.)",
+                    ]);
+                }
+            }
+        }
+
+        if ($tournamentPlayers->isEmpty() && $tournament->players->isNotEmpty()) {
+            $tournamentPlayers = $tournament->players->map(function ($p, $idx) {
+                return [
+                    'id' => (int) $p->id,
+                    'name' => $p->name,
+                    'group_id' => null,
+                    'group_name' => null,
+                    'rank' => $p->pivot->seed ?? ($idx + 1),
+                    'points' => 0,
+                    'is_group_player' => false,
+                    'label' => $p->name,
+                ];
+            });
+        }
+
+        $isFreeFormat = in_array($tournament->format, ['free_oneway_elimination', 'free_double_elimination'])
+            || ($tournament->format === 'groups' && $tournament->playoff_generated);
         $seedingStatus = $isFreeFormat
             ? (new \App\Services\TournamentService())->getSeedingStatus($tournament)
             : null;
@@ -427,6 +507,7 @@ class TournamentController extends Controller
             'thirdPlace',
             'standings',
             'allPlayers',
+            'tournamentPlayers',
             'seedingStatus'
         ));
     }

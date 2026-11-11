@@ -6,6 +6,7 @@ use App\Http\Requests\DrawGroupsRequest;
 use App\Http\Requests\StoreGroupTournamentRequest;
 use App\Models\Player;
 use App\Models\Tournament;
+use App\Services\PlayoffService;
 use App\Services\TournamentGroupService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -15,7 +16,8 @@ use Illuminate\View\View;
 class TournamentGroupController extends Controller
 {
     public function __construct(
-        protected TournamentGroupService $groupService
+        protected TournamentGroupService $groupService,
+        protected PlayoffService $playoffService
     ) {}
 
     /**
@@ -79,6 +81,13 @@ class TournamentGroupController extends Controller
                 ? $request->boolean('counts_for_ranking')
                 : true;
 
+            $tournamentType = $validated['tournament_type'] ?? 'groups_only';
+            $playoffType = match ($tournamentType) {
+                'groups_single_elimination' => 'single_elimination',
+                'groups_double_elimination' => 'double_elimination',
+                default => ($validated['playoff_type'] ?? 'none'),
+            };
+
             $tournament = Tournament::create([
                 'name' => $validated['name'],
                 'date' => $tournamentDate,
@@ -86,6 +95,8 @@ class TournamentGroupController extends Controller
                 'game_mode' => $validated['game_mode'] ?? '501',
                 'checkout_mode' => $validated['checkout_mode'] ?? 'double_out',
                 'format' => 'groups',
+                'tournament_type' => $tournamentType,
+                'playoff_type' => $playoffType,
                 'best_of_legs' => $validated['best_of_legs'] ?? 3,
                 'counts_for_ranking' => $countsForRanking,
                 'season_year' => $seasonYear,
@@ -144,10 +155,209 @@ class TournamentGroupController extends Controller
             $group->recalculateStandings();
         }
 
-        if ($matchesGenerated) {
-            $tournament->load('groups.matches.player1', 'groups.matches.player2', 'groups.matches.winner');
+        // Znovu načteme skupiny i relace, aby pivot data i pořadí byly zaručeně čerstvé
+        $tournament->load([
+            'groups.players',
+            'groups.matches.player1',
+            'groups.matches.player2',
+            'groups.matches.winner',
+        ]);
+
+        $totalMatches = $tournament->groupMatches()->count();
+        $completedMatches = $tournament->groupMatches()->where('status', 'completed')->count();
+        $isAllCompleted = ($totalMatches > 0 && $completedMatches === $totalMatches);
+
+        // Pokud jsou všechny zápasy odehrány a turnaj nebyl ručně odemčen, uzamkne se do režimu výsledků
+        if ($isAllCompleted && $tournament->status !== 'ongoing') {
+            if ($tournament->status !== 'finished' && $tournament->status !== 'in_progress') {
+                $tournament->update(['status' => 'finished']);
+            }
         }
 
-        return view('tournaments.groups.show', compact('tournament'));
+        $isLocked = ($tournament->status === 'finished');
+
+        // Playoff data (only for tournaments with playoff support)
+        $hasPlayoff = in_array($tournament->tournament_type, ['groups_single_elimination', 'groups_double_elimination']);
+        $playoffGenerated = (bool) $tournament->playoff_generated;
+        $playoffSeedingStatus = null;
+
+        if ($playoffGenerated && !$tournament->is_seeding_finalized) {
+            $playoffSeedingStatus = $this->playoffService->getPlayoffSeedingStatus($tournament);
+        }
+
+        // Playoff bracket matches for display (after seeding is finalized)
+        $playoffWinnersMatches = null;
+        $playoffLosersMatches = null;
+        $playoffGrandFinalMatches = null;
+        $playoffThirdPlaceMatch = null;
+
+        if ($playoffGenerated && $tournament->is_seeding_finalized) {
+            $tournament->load([
+                'matches.player1',
+                'matches.player2',
+                'matches.winner',
+                'matches.loser',
+            ]);
+            $playoffWinnersMatches = $tournament->winnersMatches->groupBy('round');
+            $playoffLosersMatches = $tournament->losersMatches->groupBy('round');
+            $playoffGrandFinalMatches = $tournament->grandFinalMatches;
+            $playoffThirdPlaceMatch = $tournament->thirdPlaceMatch;
+        }
+
+        return view('tournaments.groups.show', compact(
+            'tournament',
+            'isLocked',
+            'isAllCompleted',
+            'hasPlayoff',
+            'playoffGenerated',
+            'playoffSeedingStatus',
+            'playoffWinnersMatches',
+            'playoffLosersMatches',
+            'playoffGrandFinalMatches',
+            'playoffThirdPlaceMatch'
+        ));
+    }
+
+    /**
+     * Unlock tournament to allow editing matches/scores.
+     */
+    public function unlock(Tournament $tournament): JsonResponse
+    {
+        $tournament->update(['status' => 'ongoing']);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Turnaj byl úspěšně odemčen pro úpravy.',
+            'status' => 'ongoing',
+            'status_label' => $tournament->status_label,
+            'status_badge_class' => $tournament->status_badge_class,
+        ]);
+    }
+
+    /**
+     * Re-lock tournament into finished/results mode.
+     */
+    public function lock(Tournament $tournament): JsonResponse
+    {
+        $totalMatches = $tournament->groupMatches()->count();
+        $completedMatches = $tournament->groupMatches()->where('status', 'completed')->count();
+        $isAllCompleted = ($totalMatches > 0 && $completedMatches === $totalMatches);
+
+        if ($isAllCompleted) {
+            $tournament->update(['status' => 'finished']);
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Turnaj byl uzamčen do režimu výsledků.',
+            'status' => $tournament->status,
+            'status_label' => $tournament->status_label,
+            'status_badge_class' => $tournament->status_badge_class,
+            'is_all_completed' => $isAllCompleted,
+        ]);
+    }
+
+    /**
+     * Return playoff setup data (group standings, bracket size options).
+     */
+    public function playoffSetup(Tournament $tournament): JsonResponse
+    {
+        try {
+            $data = $this->playoffService->getPlayoffSetupData($tournament);
+            return response()->json(['success' => true] + $data);
+        } catch (\InvalidArgumentException $e) {
+            return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
+        }
+    }
+
+    /**
+     * Generate playoff bracket from completed group stage.
+     */
+    public function generatePlayoff(Request $request, Tournament $tournament): JsonResponse
+    {
+        $validated = $request->validate([
+            'bracket_size' => ['required', 'integer', 'in:4,8,16,32'],
+            'bracket_type' => ['required', 'string', 'in:single,double'],
+        ], [
+            'bracket_size.required' => 'Zvolte velikost pavouka.',
+            'bracket_size.in' => 'Velikost pavouka musí být 4, 8, 16 nebo 32.',
+            'bracket_type.required' => 'Zvolte typ pavouka.',
+            'bracket_type.in' => 'Typ pavouka musí být "single" nebo "double".',
+        ]);
+
+        try {
+            $this->playoffService->generatePlayoff(
+                $tournament,
+                (int) $validated['bracket_size'],
+                $validated['bracket_type']
+            );
+
+            $tournament->refresh();
+
+            // Get seeding status for the newly generated bracket
+            $seedingStatus = $this->playoffService->getPlayoffSeedingStatus($tournament);
+            $setupData = $this->playoffService->getPlayoffSetupData($tournament);
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Playoff pavouk byl úspěšně vygenerován! Nyní nasaďte postupující hráče do slotů.',
+                'playoff_generated' => true,
+                'bracket_type' => $validated['bracket_type'],
+                'bracket_size' => (int) $validated['bracket_size'],
+                'seeding_status' => $seedingStatus,
+                'group_standings' => $setupData['group_standings'],
+                'redirect_url' => route('tournaments.play', $tournament->id),
+            ]);
+        } catch (\InvalidArgumentException $e) {
+            return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
+        }
+    }
+
+    /**
+     * Assign a player to a playoff bracket slot.
+     */
+    public function assignPlayoffSlot(Request $request, Tournament $tournament): JsonResponse
+    {
+        $validated = $request->validate([
+            'match_id' => ['required', 'integer'],
+            'slot' => ['required', 'in:1,2'],
+            'player_id' => ['nullable', 'integer'],
+        ]);
+
+        try {
+            $status = $this->playoffService->assignPlayoffSlot(
+                $tournament,
+                (int) $validated['match_id'],
+                (int) $validated['slot'],
+                $validated['player_id'] ? (int) $validated['player_id'] : null
+            );
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Slot byl úspěšně aktualizován.',
+                'seeding_status' => $status,
+            ]);
+        } catch (\InvalidArgumentException $e) {
+            return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
+        }
+    }
+
+    /**
+     * Finalize playoff seeding (evaluate BYEs, lock slots, start bracket play).
+     */
+    public function finalizePlayoffSeeding(Request $request, Tournament $tournament): JsonResponse
+    {
+        try {
+            $result = $this->playoffService->finalizePlayoffSeeding($tournament);
+
+            return response()->json([
+                'success' => true,
+                'message' => $result['message'],
+                'redirect_url' => route('tournaments.play', $tournament->id),
+            ]);
+        } catch (\InvalidArgumentException $e) {
+            return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
+        }
     }
 }
+

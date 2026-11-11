@@ -2,12 +2,16 @@
     $isGrandFinal = $isGrandFinal ?? false;
     $isThirdPlace = $isThirdPlace ?? (bool) ($match->is_third_place ?? ($match->bracket_type === 'third_place'));
     $tournament = $tournament ?? $match->tournament;
-    $isFreeFormat = $tournament && in_array($tournament->format, ['free_oneway_elimination', 'free_double_elimination']);
+    $isFreeFormat = $tournament && (
+        in_array($tournament->format, ['free_oneway_elimination', 'free_double_elimination'])
+        || ($tournament->format === 'groups' && $tournament->playoff_generated)
+    );
     $isFreeFormatSeeding = ($isFreeFormat && !$tournament->is_seeding_finalized);
-    $isRound1Seeding = ($isFreeFormatSeeding && $match->bracket_type === 'winners' && $match->round === 1);
+    $isRound1Seeding = ($isFreeFormatSeeding && $match->bracket_type === 'winners' && $match->round === 1 && is_null($match->tournament_group_id));
     $isBye = (bool) $match->is_bye;
     $isReady = $match->player1_id && $match->player2_id && !$isBye;
     $isResetLocked = $match->is_reset_match && !$isReady;
+    $assignedPlayerIds = $assignedPlayerIds ?? ($seedingStatus['assigned_player_ids'] ?? []);
 @endphp
 
 <div class="match-card {{ $match->status }} {{ ($isGrandFinal || $isThirdPlace) ? 'border-2' : '' }} {{ $isThirdPlace ? 'border-warning' : '' }} {{ $isBye ? 'border-info' : '' }} {{ $isRound1Seeding ? 'border-primary' : '' }}" id="match-card-{{ $match->id }}" style="{{ ($isGrandFinal || $isThirdPlace) ? 'min-width: 290px; max-width: 330px;' : ($isRound1Seeding ? 'min-width: 260px;' : '') }}">
@@ -55,7 +59,27 @@
             @else
                 <div class="input-group input-group-sm mb-1">
                     <span class="input-group-text bg-light text-muted fw-bold p-1 px-2" style="font-size: 0.7rem;">S1</span>
-                    <input type="text" list="seeding-players-datalist" class="form-control form-control-sm seeding-slot-input" placeholder="Vyberte hráče..." data-match-id="{{ $match->id }}" data-slot="1" autocomplete="off" style="font-size: 0.8rem;">
+                    <select class="form-select form-select-sm seeding-slot-select" data-match-id="{{ $match->id }}" data-slot="1" style="font-size: 0.82rem;">
+                        <option value="">-- Vyberte hráče --</option>
+                        @if(isset($tournamentPlayers) && $tournamentPlayers->isNotEmpty())
+                            <optgroup label="Hráči z turnaje / skupin">
+                                @foreach($tournamentPlayers as $tp)
+                                    @if(!in_array($tp['id'], $assignedPlayerIds))
+                                        <option value="{{ $tp['id'] }}">{{ $tp['label'] }}</option>
+                                    @endif
+                                @endforeach
+                            </optgroup>
+                        @endif
+                        @if(isset($allPlayers) && $allPlayers->isNotEmpty())
+                            <optgroup label="Všichni hráči v databázi">
+                                @foreach($allPlayers as $p)
+                                    @if(!in_array($p->id, $assignedPlayerIds))
+                                        <option value="{{ $p->id }}">{{ $p->name }}</option>
+                                    @endif
+                                @endforeach
+                            </optgroup>
+                        @endif
+                    </select>
                 </div>
             @endif
         </div>
@@ -77,7 +101,27 @@
             @else
                 <div class="input-group input-group-sm mb-1">
                     <span class="input-group-text bg-light text-muted fw-bold p-1 px-2" style="font-size: 0.7rem;">S2</span>
-                    <input type="text" list="seeding-players-datalist" class="form-control form-control-sm seeding-slot-input" placeholder="Vyberte hráče..." data-match-id="{{ $match->id }}" data-slot="2" autocomplete="off" style="font-size: 0.8rem;">
+                    <select class="form-select form-select-sm seeding-slot-select" data-match-id="{{ $match->id }}" data-slot="2" style="font-size: 0.82rem;">
+                        <option value="">-- Vyberte hráče --</option>
+                        @if(isset($tournamentPlayers) && $tournamentPlayers->isNotEmpty())
+                            <optgroup label="Hráči z turnaje / skupin">
+                                @foreach($tournamentPlayers as $tp)
+                                    @if(!in_array($tp['id'], $assignedPlayerIds))
+                                        <option value="{{ $tp['id'] }}">{{ $tp['label'] }}</option>
+                                    @endif
+                                @endforeach
+                            </optgroup>
+                        @endif
+                        @if(isset($allPlayers) && $allPlayers->isNotEmpty())
+                            <optgroup label="Všichni hráči v databázi">
+                                @foreach($allPlayers as $p)
+                                    @if(!in_array($p->id, $assignedPlayerIds))
+                                        <option value="{{ $p->id }}">{{ $p->name }}</option>
+                                    @endif
+                                @endforeach
+                            </optgroup>
+                        @endif
+                    </select>
                 </div>
             @endif
         </div>
@@ -138,10 +182,13 @@
     @else
         {{-- STANDARDNÍ ZOBRAZENÍ ZÁPASU S MOŽNOSTÍ ZÁPISU SKÓRE --}}
         {{-- Hráč 1 --}}
-        <div class="player-row {{ ($match->winner_id && $match->winner_id === $match->player1_id) ? 'winner' : '' }}">
+        <div class="player-row {{ ($match->winner_id && $match->winner_id === $match->player1_id) ? 'winner' : (($match->loser_id && $match->loser_id === $match->player1_id) ? 'loser' : '') }}">
             <div class="d-flex align-items-center text-truncate me-2" style="min-width: 0; flex: 1 1 auto;">
                 @if($match->player1)
-                    <span class="text-truncate fw-bold text-dark" style="max-width: 170px;" title="{{ $match->player1->name }}">
+                    @if($match->winner_id && $match->winner_id === $match->player1_id)
+                        <i class="mdi mdi-trophy text-success me-1 flex-shrink-0" style="font-size: 0.85rem;"></i>
+                    @endif
+                    <span class="text-truncate fw-bold {{ ($match->winner_id && $match->winner_id === $match->player1_id) ? 'text-success' : (($match->loser_id && $match->loser_id === $match->player1_id) ? 'text-muted' : 'text-dark') }}" style="max-width: 170px;" title="{{ $match->player1->name }}">
                         {{ $match->player1->name }}
                     </span>
                 @elseif($isBye || $match->isSlotPermanentBye(1))
@@ -171,17 +218,20 @@
                     </span>
                 @endif
             @else
-                <span class="score-badge {{ ($match->winner_id && $match->winner_id === $match->player1_id) ? 'bg-success text-white' : 'bg-light text-dark border' }} flex-shrink-0">
+                <span class="score-badge {{ ($match->winner_id && $match->winner_id === $match->player1_id) ? 'bg-success text-white fw-bold' : (($match->loser_id && $match->loser_id === $match->player1_id) ? 'bg-light text-muted border' : 'bg-light text-dark border') }} flex-shrink-0">
                     {{ $match->player1_legs }}
                 </span>
             @endif
         </div>
 
         {{-- Hráč 2 --}}
-        <div class="player-row {{ ($match->winner_id && $match->winner_id === $match->player2_id) ? 'winner' : '' }}">
+        <div class="player-row {{ ($match->winner_id && $match->winner_id === $match->player2_id) ? 'winner' : (($match->loser_id && $match->loser_id === $match->player2_id) ? 'loser' : '') }}">
             <div class="d-flex align-items-center text-truncate me-2" style="min-width: 0; flex: 1 1 auto;">
                 @if($match->player2)
-                    <span class="text-truncate fw-bold text-dark" style="max-width: 170px;" title="{{ $match->player2->name }}">
+                    @if($match->winner_id && $match->winner_id === $match->player2_id)
+                        <i class="mdi mdi-trophy text-success me-1 flex-shrink-0" style="font-size: 0.85rem;"></i>
+                    @endif
+                    <span class="text-truncate fw-bold {{ ($match->winner_id && $match->winner_id === $match->player2_id) ? 'text-success' : (($match->loser_id && $match->loser_id === $match->player2_id) ? 'text-muted' : 'text-dark') }}" style="max-width: 170px;" title="{{ $match->player2->name }}">
                         {{ $match->player2->name }}
                     </span>
                 @elseif($isBye || $match->isSlotPermanentBye(2))
@@ -211,7 +261,7 @@
                     </span>
                 @endif
             @else
-                <span class="score-badge {{ ($match->winner_id && $match->winner_id === $match->player2_id) ? 'bg-success text-white' : 'bg-light text-dark border' }} flex-shrink-0">
+                <span class="score-badge {{ ($match->winner_id && $match->winner_id === $match->player2_id) ? 'bg-success text-white fw-bold' : (($match->loser_id && $match->loser_id === $match->player2_id) ? 'bg-light text-muted border' : 'bg-light text-dark border') }} flex-shrink-0">
                     {{ $match->player2_legs }}
                 </span>
             @endif

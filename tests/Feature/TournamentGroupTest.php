@@ -575,6 +575,89 @@ class TournamentGroupTest extends TestCase
     }
 
     /**
+     * Test, že vzájemný zápas má vyšší prioritu než rozdíl legů při shodném počtu bodů.
+     */
+    public function test_standings_prioritize_head_to_head_over_leg_difference_when_points_are_equal(): void
+    {
+        $p1 = Player::create(['name' => 'Player 1 Better Diff', 'gender' => 'male']);
+        $p2 = Player::create(['name' => 'Player 2 H2H Winner', 'gender' => 'male']);
+        $p3 = Player::create(['name' => 'Player 3 C', 'gender' => 'male']);
+        $p4 = Player::create(['name' => 'Player 4 D', 'gender' => 'male']);
+
+        $tournament = Tournament::create([
+            'name' => 'H2H Priority Test',
+            'format' => 'groups',
+            'status' => 'ongoing',
+        ]);
+
+        $this->groupService->saveTournamentWithGroups($tournament, [
+            [
+                'name' => 'Skupina H2H',
+                'player_ids' => [$p1->id, $p2->id, $p3->id, $p4->id],
+            ],
+        ]);
+
+        $group = $tournament->groups()->first();
+
+        $updateMatch = function ($playerAId, $playerBId, $aLegs, $bLegs) use ($group) {
+            $m = $group->matches()->where(function ($q) use ($playerAId, $playerBId) {
+                $q->where('player1_id', $playerAId)->where('player2_id', $playerBId);
+            })->orWhere(function ($q) use ($playerAId, $playerBId) {
+                $q->where('player1_id', $playerBId)->where('player2_id', $playerAId);
+            })->first();
+
+            $p1IsA = ($m->player1_id === $playerAId);
+            $p1Legs = $p1IsA ? $aLegs : $bLegs;
+            $p2Legs = $p1IsA ? $bLegs : $aLegs;
+
+            $winnerId = $aLegs > $bLegs ? $playerAId : ($bLegs > $aLegs ? $playerBId : null);
+            $loserId = $aLegs > $bLegs ? $playerBId : ($bLegs > $aLegs ? $playerAId : null);
+
+            $m->update([
+                'player1_legs' => $p1Legs,
+                'player2_legs' => $p2Legs,
+                'winner_id' => $winnerId,
+                'loser_id' => $loserId,
+                'status' => 'completed',
+            ]);
+        };
+
+        // P1 vs P4: P1 vyhraje 2:0 (+2 diff, 2 body)
+        $updateMatch($p1->id, $p4->id, 2, 0);
+
+        // P1 vs P3: remíza 1:1 (0 diff, 1 bod) => P1 má celkem 3 body, diff +1
+        $updateMatch($p1->id, $p3->id, 1, 1);
+
+        // P2 vs P4: remíza 1:1 (0 diff, 1 bod)
+        $updateMatch($p2->id, $p4->id, 1, 1);
+
+        // P2 vs P3: P2 prohraje 0:2 (-2 diff, 0 bodů)
+        $updateMatch($p2->id, $p3->id, 0, 2);
+
+        // VZÁJEMNÝ ZÁPAS P2 vs P1: P2 vyhrává 2:1 (+1 diff, 2 body)!
+        $updateMatch($p2->id, $p1->id, 2, 1);
+
+        // P3 vs P4: P3 vyhraje 2:0
+        $updateMatch($p3->id, $p4->id, 2, 0);
+
+        // Výsledek:
+        // P1 má 3 body a diff 0 (4:4)
+        // P2 má 3 body a diff -1 (3:4) -> horší diff než P1!
+        // Ale P2 vyhrál vzájemný zápas nad P1 2:1!
+        $standings = (new \App\Actions\RecalculateGroupStandingsAction())->execute($group);
+
+        $p1Standing = $standings->firstWhere('player_id', $p1->id);
+        $p2Standing = $standings->firstWhere('player_id', $p2->id);
+
+        $this->assertEquals(3, $p1Standing['points']);
+        $this->assertEquals(3, $p2Standing['points']);
+        $this->assertGreaterThan($p2Standing['legs_diff'], $p1Standing['legs_diff'], 'P1 má lepší celkový rozdíl legů.');
+
+        // Priorita: P2 musí mít lepší (menší) rank než P1 díky vzájemnému zápasu!
+        $this->assertLessThan($p1Standing['rank'], $p2Standing['rank'], 'Vítěz vzájemného zápasu P2 musí být v tabulce před P1.');
+    }
+
+    /**
      * Test, že zápasy se stavem 'pending' a 'in_progress' se nezapočítávají do pořadí.
      */
     public function test_matches_in_pending_or_in_progress_are_ignored_in_standings(): void
@@ -697,5 +780,547 @@ class TournamentGroupTest extends TestCase
         $response->assertSee('match-status-dropdown');
         $response->assertSee('Připravuje se');
         $response->assertSee('Právě se hraje');
+    }
+
+    /**
+     * Test střídání zápasů v round-robin pavouku pro 4 hráče (Greedy Rest Maximization).
+     * Ověřuje, že po 1. zápase (např. P1 vs P2) hrají v 2. zápase odpočatí hráči (P3 vs P4), nikoli hráč z 1. zápasu.
+     */
+    public function test_round_robin_match_generation_alternates_and_maximizes_rest_for_4_players(): void
+    {
+        $players = Player::take(4)->pluck('id')->all();
+        $this->assertCount(4, $players);
+
+        $pairs = $this->groupService->scheduleRoundRobinPairs($players);
+
+        $this->assertCount(6, $pairs);
+
+        // Zápas 1 a zápas 2 nesmí sdílet žádného hráče!
+        $match1Players = [$pairs[0][0], $pairs[0][1]];
+        $match2Players = [$pairs[1][0], $pairs[1][1]];
+
+        $overlap = array_intersect($match1Players, $match2Players);
+        $this->assertEmpty($overlap, 'Po 1. zápase (P1 vs P2) musí následovat zápas zbylých dvou hráčů (P3 vs P4), nikoli zápas stejného hráče.');
+
+        // Všichni 4 hráči se vystřídají v prvních dvou zápasech
+        $firstTwoMatchesPlayers = array_unique(array_merge($match1Players, $match2Players));
+        $this->assertCount(4, $firstTwoMatchesPlayers);
+
+        // Celkový počet po sobě jdoucích zápasů pro celou skupinu nesmí přesáhnout teoretické minimum 2
+        $consecutiveTransitions = 0;
+        for ($i = 1; $i < count($pairs); $i++) {
+            $prev = [$pairs[$i - 1][0], $pairs[$i - 1][1]];
+            $curr = [$pairs[$i][0], $pairs[$i][1]];
+            if (!empty(array_intersect($prev, $curr))) {
+                $consecutiveTransitions++;
+            }
+        }
+        $this->assertLessThanOrEqual(2, $consecutiveTransitions);
+    }
+
+    /**
+     * Test střídání zápasů pro 5 hráčů: při 5 a více hráčích je počet po sobě jdoucích zápasů přesně 0.
+     */
+    public function test_round_robin_5_players_has_zero_consecutive_matches(): void
+    {
+        $players = Player::take(5)->pluck('id')->all();
+        $this->assertCount(5, $players);
+
+        $pairs = $this->groupService->scheduleRoundRobinPairs($players);
+
+        $this->assertCount(10, $pairs);
+
+        for ($i = 1; $i < count($pairs); $i++) {
+            $prev = [$pairs[$i - 1][0], $pairs[$i - 1][1]];
+            $curr = [$pairs[$i][0], $pairs[$i][1]];
+            $overlap = array_intersect($prev, $curr);
+            $this->assertEmpty($overlap, "V zápase #{$i} a #" . ($i + 1) . " nesmí hrát stejný hráč po sobě.");
+        }
+    }
+
+    /**
+     * Test, že zápasy v databázi jsou uloženy ve správném střídavém pořadí match_number.
+     */
+    public function test_group_matches_saved_in_database_follow_alternating_order(): void
+    {
+        $players = Player::take(4)->pluck('id')->all();
+
+        $tournament = Tournament::create([
+            'name' => 'Střídání zápasů DB turnaj',
+            'format' => 'groups',
+            'status' => 'ongoing',
+            'best_of_legs' => 3,
+        ]);
+
+        $group = TournamentGroup::create([
+            'tournament_id' => $tournament->id,
+            'name' => 'Skupina A',
+            'order' => 1,
+            'stage' => 'group_stage',
+        ]);
+        $group->players()->attach($players);
+
+        $matches = $group->generateRoundRobinMatches(3);
+
+        $this->assertCount(6, $matches);
+
+        // Zkontrolujeme match_number sekvenci
+        $this->assertEquals(1, $matches[0]->match_number);
+        $this->assertEquals(2, $matches[1]->match_number);
+        $this->assertEquals(3, $matches[2]->match_number);
+
+        // Zápas 1 vs Zápas 2
+        $m1Players = [$matches[0]->player1_id, $matches[0]->player2_id];
+        $m2Players = [$matches[1]->player1_id, $matches[1]->player2_id];
+        $this->assertEmpty(array_intersect($m1Players, $m2Players));
+    }
+
+    /**
+     * Test, že při prvním načtení stránky (GET) není ŽÁDNÝ hráč zaškrtnut / předvybrán.
+     */
+    public function test_groups_create_view_loads_with_zero_preselected_players_on_initial_get(): void
+    {
+        $response = $this->get(route('tournaments.groups.create'));
+
+        $response->assertStatus(200);
+        $response->assertSee('Seznam hráčů v databázi');
+        $response->assertSee('Vybraní hráči');
+        $response->assertSee('Konfigurace rozlosování');
+        $response->assertSee('id="players-table"', false);
+        $response->assertSee('id="sidebar-players-list"', false);
+        $response->assertSee('id="btn-quick-8"', false);
+        $response->assertSee('id="btn-quick-16"', false);
+        $response->assertSee('id="btn-select-all"', false);
+        $response->assertSee('id="btn-deselect-all"', false);
+
+        // Ověříme, že initialSelected je prázdné pole []
+        $response->assertSee('const initialSelected = [];', false);
+    }
+
+    /**
+     * Test, že při chybě validace formuláře se zachovají vybraní hráči v old().
+     */
+    public function test_groups_create_view_preserves_players_on_validation_failure(): void
+    {
+        $players = Player::take(4)->pluck('id')->all();
+
+        // Odešleme nevalidní požadavek (např. chybějící jméno turnaje)
+        $response = $this->from(route('tournaments.groups.create'))
+            ->post(route('tournaments.groups.store'), [
+                'name' => '', // nevalidní prázdné jméno
+                'groups' => [
+                    [
+                        'name' => 'Skupina A',
+                        'player_ids' => [$players[0], $players[1]],
+                    ],
+                    [
+                        'name' => 'Skupina B',
+                        'player_ids' => [$players[2], $players[3]],
+                    ],
+                ],
+            ]);
+
+        $response->assertRedirect(route('tournaments.groups.create'));
+        $response->assertSessionHasErrors('name');
+
+        // Následný GET na stránku vytváření
+        $followResponse = $this->get(route('tournaments.groups.create'));
+        $followResponse->assertStatus(200);
+
+        // Zkontrolujeme, že initialSelected obsahuje ID hráčů z formuláře
+        foreach ($players as $pId) {
+            $followResponse->assertSee((string) $pId, false);
+        }
+    }
+
+    /**
+     * Test náhodného a vyváženého střídání pozic hráčů (Hráč 1 vs Hráč 2).
+     */
+    public function test_round_robin_player_positions_are_balanced_and_randomized(): void
+    {
+        $players = Player::take(4)->pluck('id')->all();
+        $this->assertCount(4, $players);
+
+        $pairs = $this->groupService->scheduleRoundRobinPairs($players);
+        $this->assertCount(6, $pairs);
+
+        $p1Counts = array_fill_keys($players, 0);
+        $p2Counts = array_fill_keys($players, 0);
+
+        foreach ($pairs as $pair) {
+            $p1Counts[$pair[0]]++;
+            $p2Counts[$pair[1]]++;
+        }
+
+        // Každý ze 4 hráčů hraje celkem 3 zápasy.
+        // Žádný hráč nesmí hrát všechny 3 zápasy jako Hráč 1, ani všechny 3 jako Hráč 2!
+        foreach ($players as $pId) {
+            $this->assertGreaterThan(0, $p1Counts[$pId], "Hráč ID {$pId} musí hrát alespoň v jednom zápase jako Hráč 1.");
+            $this->assertGreaterThan(0, $p2Counts[$pId], "Hráč ID {$pId} musí hrát alespoň v jednom zápase jako Hráč 2.");
+            $this->assertEquals(3, $p1Counts[$pId] + $p2Counts[$pId]);
+        }
+    }
+
+    /**
+     * Test úpravy zápasu přes MatchController (terč, čas, pořadí a prohození hráčů).
+     */
+    public function test_match_controller_updates_target_scheduled_time_and_swaps_players(): void
+    {
+        $players = Player::take(2)->pluck('id')->all();
+
+        $tournament = Tournament::create([
+            'name' => 'Test Popover Turnaj',
+            'format' => 'groups',
+            'status' => 'ongoing',
+        ]);
+
+        $group = TournamentGroup::create([
+            'tournament_id' => $tournament->id,
+            'name' => 'Skupina A',
+            'order' => 1,
+            'stage' => 'group_stage',
+        ]);
+        $group->players()->attach($players);
+
+        $match = $group->generateRoundRobinMatches(3)->first();
+        $this->assertNotNull($match);
+
+        $originalP1 = $match->player1_id;
+        $originalP2 = $match->player2_id;
+
+        // 1. Změna terče a času
+        $response = $this->putJson(route('matches.update', $match->id), [
+            'target' => 'Terč 2',
+            'scheduled_time' => '19:45',
+            'status' => 'in_progress',
+        ]);
+
+        $response->assertStatus(200);
+        $response->assertJson([
+            'success' => true,
+            'match' => [
+                'target' => 'Terč 2',
+                'scheduled_time' => '19:45',
+                'status' => 'in_progress',
+            ],
+        ]);
+
+        $match->refresh();
+        $this->assertEquals('Terč 2', $match->target);
+        $this->assertEquals('19:45', $match->scheduled_time);
+        $this->assertEquals('in_progress', $match->status);
+
+        // 2. Prohození hráčů (swap)
+        $responseSwap = $this->putJson(route('matches.update', $match->id), [
+            'swap_players' => true,
+        ]);
+
+        $responseSwap->assertStatus(200);
+        $match->refresh();
+        $this->assertEquals($originalP2, $match->player1_id);
+        $this->assertEquals($originalP1, $match->player2_id);
+    }
+
+    /**
+     * Test přítomnosti prvků plovoucího popoveru s read-only hráči, bez tlačítka prohození a uložení (autosave).
+     */
+    public function test_groups_show_view_renders_popover_and_target_color_legend(): void
+    {
+        $players = Player::take(4)->pluck('id')->all();
+
+        $tournament = Tournament::create([
+            'name' => 'Turnaj s Popoverem',
+            'format' => 'groups',
+            'status' => 'ongoing',
+        ]);
+
+        $this->groupService->saveTournamentWithGroups($tournament, [
+            [
+                'name' => 'Skupina A',
+                'player_ids' => $players,
+            ],
+        ]);
+
+        $response = $this->get(route('tournaments.groups.show', $tournament->id));
+
+        $response->assertStatus(200);
+
+        // Prvky popoveru
+        $response->assertSee('id="match-floating-popover"', false);
+        $response->assertDontSee('id="btn-popover-swap"', false);
+        $response->assertDontSee('id="btn-popover-save"', false);
+        $response->assertSee('id="popover-autosave-indicator"', false);
+        $response->assertSee('id="popover-p1-legs-display"', false);
+        $response->assertSee('id="popover-p2-legs-display"', false);
+        $response->assertSee('id="popover-target"', false);
+        $response->assertDontSee('id="popover-time"', false);
+        $response->assertDontSee('id="popover-match-order"', false);
+        $response->assertSee('id="popover-p1-name"', false);
+        $response->assertSee('id="popover-p2-name"', false);
+        $response->assertDontSee('id="popover-p1-name" class="text-truncate"', false);
+        $response->assertDontSee('id="popover-p2-name" class="text-truncate"', false);
+
+        // Legenda stavů a terčů
+        $response->assertSee('Legenda:');
+        $response->assertSee('target-color-1');
+        $response->assertSee('Terč 1');
+
+        // Paleta pro souběžně hrané zápasy a zrcadlový hover
+        $response->assertSee('in-progress-palette-1');
+        $response->assertSee('in-progress-palette-2');
+        $response->assertSee('mirror-hover-highlight');
+    }
+
+    /**
+     * Test, že stav in_progress korektně perzistuje do DB, nenastavuje vítěze/poraženého a nezapočítává se předčasně do tabulky.
+     */
+    public function test_in_progress_match_persists_without_premature_winner_or_loser(): void
+    {
+        $players = Player::take(3)->pluck('id')->all();
+
+        $tournament = Tournament::create([
+            'name' => 'Turnaj In Progress',
+            'format' => 'groups',
+            'status' => 'ongoing',
+        ]);
+
+        $group = TournamentGroup::create([
+            'tournament_id' => $tournament->id,
+            'name' => 'Skupina A',
+            'order' => 1,
+            'stage' => 'group_stage',
+        ]);
+        $group->players()->attach($players);
+
+        $match = $group->generateRoundRobinMatches(3)->first();
+
+        // Nastavíme průběžné skóre 2:1 a stav in_progress
+        $response = $this->putJson(route('matches.update', $match->id), [
+            'player1_legs' => 2,
+            'player2_legs' => 1,
+            'status' => 'in_progress',
+        ]);
+
+        $response->assertStatus(200);
+        $response->assertJson([
+            'success' => true,
+            'match' => [
+                'id' => $match->id,
+                'player1_legs' => 2,
+                'player2_legs' => 1,
+                'status' => 'in_progress',
+                'winner_id' => null,
+                'loser_id' => null,
+            ],
+        ]);
+
+        $match->refresh();
+        $this->assertEquals(2, $match->player1_legs);
+        $this->assertEquals(1, $match->player2_legs);
+        $this->assertEquals('in_progress', $match->status);
+        $this->assertNull($match->winner_id, 'Zápas ve stavu in_progress nesmí mít nastaveného vítěze.');
+        $this->assertNull($match->loser_id, 'Zápas ve stavu in_progress nesmí mít nastaveného poraženého.');
+        $this->assertNull($response->json('standings'), 'Při stavu in_progress nesmí backend vracet přepočítanou tabulku.');
+
+        // Tabulka skupiny nesmí započítávat in_progress zápas (zůstává 0 odehraných zápasů)
+        $standings = $group->recalculateStandings();
+        foreach ($standings as $row) {
+            $this->assertEquals(0, $row['matches_played'], 'Do tabulky se počítají pouze odehrané zápasy (completed).');
+        }
+    }
+
+    /**
+     * Test, že k přepočtu tabulky skupiny dochází výhradně při stavu completed (či resetu z completed).
+     */
+    public function test_group_match_recalculates_standings_only_when_completed(): void
+    {
+        $players = Player::take(3)->pluck('id')->all();
+
+        $tournament = Tournament::create([
+            'name' => 'Turnaj Přepočet Tabulky',
+            'format' => 'groups',
+            'status' => 'ongoing',
+        ]);
+
+        $group = TournamentGroup::create([
+            'tournament_id' => $tournament->id,
+            'name' => 'Skupina A',
+            'order' => 1,
+            'stage' => 'group_stage',
+        ]);
+        $group->players()->attach($players);
+
+        $match = $group->generateRoundRobinMatches(3)->first();
+
+        // 1. Změna skóre v rámci in_progress -> standings je null
+        $respInProgress = $this->putJson(route('matches.update', $match->id), [
+            'player1_legs' => 1,
+            'player2_legs' => 0,
+            'status' => 'in_progress',
+        ]);
+
+        $respInProgress->assertStatus(200);
+        $this->assertNull($respInProgress->json('standings'));
+
+        // 2. Přepnutí na completed -> standings se přepočítá a vrátí v JSON
+        $respCompleted = $this->putJson(route('matches.update', $match->id), [
+            'player1_legs' => 2,
+            'player2_legs' => 0,
+            'status' => 'completed',
+        ]);
+
+        $respCompleted->assertStatus(200);
+        $standings = $respCompleted->json('standings');
+        $this->assertNotNull($standings);
+        $this->assertIsArray($standings);
+
+        // Vítěz ($match->player1_id) má 2 body za výhru
+        $winnerStanding = collect($standings)->firstWhere('player_id', $match->player1_id);
+        $this->assertEquals(1, $winnerStanding['matches_won']);
+        $this->assertEquals(2, $winnerStanding['points']);
+
+        // 3. Reset zápasu zpět na pending s 0:0 -> proběhne přepočet (protože starý stav byl completed)
+        $respReset = $this->putJson(route('matches.update', $match->id), [
+            'player1_legs' => 0,
+            'player2_legs' => 0,
+            'status' => 'pending',
+        ]);
+
+        $respReset->assertStatus(200);
+        $resetStandings = $respReset->json('standings');
+        $this->assertNotNull($resetStandings);
+        $winnerReset = collect($resetStandings)->firstWhere('player_id', $match->player1_id);
+        $this->assertEquals(0, $winnerReset['matches_won']);
+        $this->assertEquals(0, $winnerReset['points']);
+    }
+
+    /**
+     * Test výběru typu turnaje ve formuláři tvorby skupin a uložení tournament_type.
+     */
+    public function test_groups_create_renders_format_selection_and_persists_tournament_type(): void
+    {
+        $response = $this->get(route('tournaments.groups.create'));
+        $response->assertStatus(200);
+
+        // Vizuální výběr formátu turnaje
+        $response->assertSee('Formát turnaje:');
+        $response->assertSee('Čistě skupiny');
+        $response->assertSee('Skupiny + navazující jednostranný pavouk');
+        $response->assertSee('Skupiny + navazující oboustranný pavouk');
+        $response->assertSee('id="format-groups-only"', false);
+        $response->assertSee('id="format-groups-single"', false);
+        $response->assertSee('id="format-groups-double"', false);
+
+        // Uložení turnaje se zvoleným tournament_type
+        $players = Player::take(4)->pluck('id')->all();
+        $storeResponse = $this->postJson(route('tournaments.groups.store'), [
+            'name' => 'Turnaj s Formátem',
+            'date' => '2026-10-28',
+            'season_year' => 2026,
+            'counts_for_ranking' => 1,
+            'best_of_legs' => 3,
+            'tournament_type' => 'groups_only',
+            'playoff_type' => 'none',
+            'groups' => [
+                [
+                    'name' => 'Skupina A',
+                    'player_ids' => $players,
+                ],
+            ],
+        ]);
+
+        $storeResponse->assertStatus(200);
+        $tournament = Tournament::where('name', 'Turnaj s Formátem')->first();
+        $this->assertNotNull($tournament);
+        $this->assertEquals('groups_only', $tournament->tournament_type);
+        $this->assertEquals('none', $tournament->playoff_type);
+    }
+
+    /**
+     * Test automatického dokončení a uzamčení do režimu Výsledky po odehrání všech zápasů.
+     */
+    public function test_tournament_automatically_switches_to_finished_when_all_group_matches_completed(): void
+    {
+        $players = Player::take(2)->pluck('id')->all();
+
+        $tournament = Tournament::create([
+            'name' => 'Turnaj Dokončení',
+            'format' => 'groups',
+            'status' => 'ongoing',
+        ]);
+
+        $group = TournamentGroup::create([
+            'tournament_id' => $tournament->id,
+            'name' => 'Skupina A',
+            'order' => 1,
+            'stage' => 'group_stage',
+        ]);
+        $group->players()->attach($players);
+
+        // Vygeneruje přesně 1 zápas (mezi 2 hráči)
+        $match = $group->generateRoundRobinMatches(3)->first();
+
+        $this->assertEquals('ongoing', $tournament->status);
+
+        // Odehrajeme jediný zápas -> turnaj se automaticky dokončí
+        $response = $this->putJson(route('matches.update', $match->id), [
+            'player1_legs' => 2,
+            'player2_legs' => 1,
+            'status' => 'completed',
+        ]);
+
+        $response->assertStatus(200);
+        $response->assertJson([
+            'success' => true,
+            'is_all_completed' => true,
+            'tournament_status' => 'finished',
+        ]);
+
+        $tournament->refresh();
+        $this->assertEquals('finished', $tournament->status);
+
+        // Zobrazení stránky turnaje v režimu výsledků
+        $showResponse = $this->get(route('tournaments.groups.show', $tournament->id));
+        $showResponse->assertStatus(200);
+        $showResponse->assertSee('id="tournament-results-section"', false);
+        $showResponse->assertSee('Konečné vyhlášení výsledků');
+        $showResponse->assertSee('id="btn-unlock-tournament"', false);
+        $showResponse->assertSee('Upravit skupiny / Znovu otevřít zápasy');
+    }
+
+    /**
+     * Test endpointů pro odemčení a znovuzamčení turnaje.
+     */
+    public function test_tournament_unlock_and_lock_endpoints(): void
+    {
+        $tournament = Tournament::create([
+            'name' => 'Turnaj Odemknutí',
+            'format' => 'groups',
+            'status' => 'finished',
+        ]);
+
+        // 1. Odemknutí
+        $unlockResp = $this->postJson(route('tournaments.groups.unlock', $tournament->id));
+        $unlockResp->assertStatus(200);
+        $unlockResp->assertJson(['success' => true, 'status' => 'ongoing']);
+        $tournament->refresh();
+        $this->assertEquals('ongoing', $tournament->status);
+
+        // 2. Znovuzamčení
+        $lockResp = $this->postJson(route('tournaments.groups.lock', $tournament->id));
+        $lockResp->assertStatus(200);
+        $lockResp->assertJson(['success' => true]);
+    }
+
+    /**
+     * Test fixace sidebaru v šabloně layoutu.
+     */
+    public function test_sidebar_sticky_fixation_css_present_in_layout(): void
+    {
+        $response = $this->get(route('dashboard'));
+        $response->assertStatus(200);
+        $response->assertSee('position: sticky', false);
+        $response->assertSee('.sidebar {', false);
+        $response->assertSee('.sidebar-offcanvas', false);
     }
 }

@@ -117,6 +117,119 @@ class TournamentGroupService
     }
 
     /**
+     * Generate an alternating sequence of round-robin pairings for a list of player IDs,
+     * maximizing breaks/rest between consecutive matches for all players (greedy rest maximization).
+     *
+     * @param array<int> $playerIds
+     * @return array<array{0: int, 1: int}>
+     */
+    public function scheduleRoundRobinPairs(array $playerIds): array
+    {
+        $playerIds = array_values(array_unique(array_map('intval', $playerIds)));
+        $n = count($playerIds);
+
+        if ($n < 2) {
+            return [];
+        }
+
+        // Generate all unique pairs
+        $pairs = [];
+        for ($i = 0; $i < $n; $i++) {
+            for ($j = $i + 1; $j < $n; $j++) {
+                $pairs[] = [$playerIds[$i], $playerIds[$j]];
+            }
+        }
+
+        $totalMatches = count($pairs);
+        $lastPlayed = [];
+        $matchesPlayed = [];
+        $consecutiveCount = [];
+        $firstPlayerCount = [];
+
+        foreach ($playerIds as $p) {
+            $lastPlayed[$p] = -1;
+            $matchesPlayed[$p] = 0;
+            $consecutiveCount[$p] = 0;
+            $firstPlayerCount[$p] = 0;
+        }
+
+        $scheduled = [];
+        $unplayed = $pairs;
+
+        for ($k = 1; $k <= $totalMatches; $k++) {
+            $bestIdx = -1;
+            $bestScore = null;
+
+            foreach ($unplayed as $idx => $pair) {
+                $p1 = $pair[0];
+                $p2 = $pair[1];
+
+                $rest1 = ($lastPlayed[$p1] === -1) ? 9999 : ($k - 1 - $lastPlayed[$p1]);
+                $rest2 = ($lastPlayed[$p2] === -1) ? 9999 : ($k - 1 - $lastPlayed[$p2]);
+
+                $minRest = min($rest1, $rest2);
+                $sumRest = $rest1 + $rest2;
+                $totalPlayed = $matchesPlayed[$p1] + $matchesPlayed[$p2];
+                $playerConsec = ($rest1 === 0 ? $consecutiveCount[$p1] : 0) + ($rest2 === 0 ? $consecutiveCount[$p2] : 0);
+
+                // Optimization criterion:
+                // 1. minRest: strictly avoids players who played in match k-1 (minRest > 0 when neither played at k-1)
+                // 2. -playerConsec: penalizes players who already played consecutive matches in small groups (fallback for 3-4 players)
+                // 3. sumRest: maximizes the total combined rest
+                // 4. -totalPlayed: balances number of matches played across players
+                $score = [$minRest, -$playerConsec, $sumRest, -$totalPlayed];
+
+                if ($bestScore === null || $score > $bestScore) {
+                    $bestScore = $score;
+                    $bestIdx = $idx;
+                }
+            }
+
+            $chosen = $unplayed[$bestIdx];
+            array_splice($unplayed, $bestIdx, 1);
+
+            $pA = $chosen[0];
+            $pB = $chosen[1];
+
+            // Náhodné a vyvážené střídání pořadí hráčů (Hráč 1 vs Hráč 2)
+            // Zajišťuje, aby žádný hráč nebyl neustále zapsán jako první („domácí / začínající“)
+            if ($firstPlayerCount[$pA] > $firstPlayerCount[$pB]) {
+                $p1 = $pB;
+                $p2 = $pA;
+            } elseif ($firstPlayerCount[$pB] > $firstPlayerCount[$pA]) {
+                $p1 = $pA;
+                $p2 = $pB;
+            } else {
+                // Při shodě 50% náhodná šance na prohození
+                if (mt_rand(0, 1) === 1) {
+                    $p1 = $pB;
+                    $p2 = $pA;
+                } else {
+                    $p1 = $pA;
+                    $p2 = $pB;
+                }
+            }
+
+            $firstPlayerCount[$p1]++;
+
+            if ($k > 1 && $lastPlayed[$p1] === $k - 1) {
+                $consecutiveCount[$p1]++;
+            }
+            if ($k > 1 && $lastPlayed[$p2] === $k - 1) {
+                $consecutiveCount[$p2]++;
+            }
+
+            $scheduled[] = [$p1, $p2];
+            $lastPlayed[$p1] = $k;
+            $lastPlayed[$p2] = $k;
+            $matchesPlayed[$p1]++;
+            $matchesPlayed[$p2]++;
+        }
+
+        return $scheduled;
+    }
+
+    /**
      * Persist tournament groups, player assignments, and generate round-robin matches.
      *
      * @param Tournament $tournament

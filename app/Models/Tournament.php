@@ -19,9 +19,13 @@ class Tournament extends Model
         'game_mode',
         'checkout_mode',
         'format',
+        'tournament_type',
+        'playoff_type',
         'counts_for_ranking',
         'season_year',
         'bracket_size',
+        'playoff_bracket_size',
+        'playoff_generated',
         'is_seeding_finalized',
         'best_of_legs',
         'winner_id',
@@ -35,6 +39,8 @@ class Tournament extends Model
         'season_year' => 'integer',
         'best_of_legs' => 'integer',
         'bracket_size' => 'integer',
+        'playoff_bracket_size' => 'integer',
+        'playoff_generated' => 'boolean',
         'is_seeding_finalized' => 'boolean',
     ];
 
@@ -181,9 +187,62 @@ class Tournament extends Model
             'free_double_elimination' => 'FREE Double Elimination (s Pavoukem B a Finále)',
             'double_elimination' => 'Double Elimination (Pavouk A, B a Finále)',
             'knockout', 'single_elimination' => 'Single Elimination (KO pavouk)',
-            'round_robin', 'groups' => 'Každý s každým (Skupiny)',
+            'round_robin', 'groups' => match ($this->tournament_type ?? 'groups_only') {
+                'groups_single_elimination' => 'Skupiny + Jednostranný pavouk (Playoff)',
+                'groups_double_elimination' => 'Skupiny + Oboustranný pavouk (Playoff)',
+                default => 'Každý s každým (Skupiny)',
+            },
             default => $this->format,
         };
+    }
+
+    /**
+     * Check if this tournament uses a Double Elimination format.
+     */
+    public function isDoubleElimination(): bool
+    {
+        return in_array($this->format, ['double_elimination', 'free_double_elimination'])
+            || $this->tournament_type === 'groups_double_elimination'
+            || $this->playoff_type === 'double_elimination';
+    }
+
+    /**
+     * Check if this tournament uses a Single Elimination format.
+     */
+    public function isSingleElimination(): bool
+    {
+        return in_array($this->format, ['knockout', 'single_elimination', 'free_oneway_elimination'])
+            || $this->tournament_type === 'groups_single_elimination'
+            || $this->playoff_type === 'single_elimination';
+    }
+
+    /**
+     * Determine if this tournament can be converted mid-tournament from Single to Double Elimination.
+     */
+    public function canConvertToDouble(): bool
+    {
+        if ($this->isDoubleElimination()) {
+            return false;
+        }
+
+        if ($this->status === 'finished') {
+            return false;
+        }
+
+        // For groups format, a playoff bracket must already be generated
+        if ($this->format === 'groups' && !$this->playoff_generated) {
+            return false;
+        }
+
+        return $this->isSingleElimination();
+    }
+
+    /**
+     * Convert this tournament from Single Elimination to Double Elimination.
+     */
+    public function convertSingleToDouble(): void
+    {
+        (new \App\Services\TournamentService())->convertSingleToDoubleBracket($this);
     }
 
     /**
@@ -191,6 +250,11 @@ class Tournament extends Model
      */
     public function calculateThirdPlace(): ?Player
     {
+        $tpMatch = $this->thirdPlaceMatch;
+        if ($tpMatch && $tpMatch->status === 'completed' && $tpMatch->winner) {
+            return $tpMatch->winner;
+        }
+
         $losersFinal = $this->matches()
             ->reorder()
             ->where('bracket_type', 'losers')
@@ -313,14 +377,73 @@ class Tournament extends Model
                 ]);
                 $this->standings()->delete();
             }
+        } elseif ($this->format === 'groups') {
+            $totalMatches = $this->groupMatches()->count();
+            $completedMatches = $this->groupMatches()->where('status', 'completed')->count();
+
+            if ($totalMatches > 0 && $completedMatches === $totalMatches) {
+                // For groups_only: finished when all group matches done
+                // For groups+playoff: finished only when playoff bracket is also complete
+                if (in_array($this->tournament_type, ['groups_single_elimination', 'groups_double_elimination'])
+                    && $this->playoff_generated) {
+                    // Has a playoff — check if all non-group matches are also done
+                    $playoffMatches = $this->matches()->whereNull('tournament_group_id')->count();
+                    $playoffCompleted = $this->matches()->whereNull('tournament_group_id')->where('status', 'completed')->count();
+                    if ($playoffMatches > 0 && $playoffCompleted === $playoffMatches) {
+                        $thirdPlace = $this->calculateThirdPlace();
+                        $winnerId = null;
+                        $secondId = null;
+
+                        if ($this->playoff_type === 'double_elimination' || $this->tournament_type === 'groups_double_elimination') {
+                            $gfMatches = $this->matches()->whereNull('tournament_group_id')->where('bracket_type', 'grand_final')->orderBy('match_number')->get();
+                            $gf1 = $gfMatches->where('is_reset_match', false)->first();
+                            $gf2 = $gfMatches->where('is_reset_match', true)->first();
+                            if ($gf2 && $gf2->status === 'completed' && $gf2->winner_id) {
+                                $winnerId = $gf2->winner_id;
+                                $secondId = $gf2->loser_id;
+                            } elseif ($gf1 && $gf1->status === 'completed' && $gf1->winner_id) {
+                                $winnerId = $gf1->winner_id;
+                                $secondId = $gf1->loser_id;
+                            }
+                        } else {
+                            $finalMatch = $this->matches()->whereNull('tournament_group_id')->where('bracket_type', 'winners')->orderByDesc('round')->first();
+                            if ($finalMatch && $finalMatch->status === 'completed') {
+                                $winnerId = $finalMatch->winner_id;
+                                $secondId = $finalMatch->loser_id;
+                            }
+                        }
+
+                        $this->update([
+                            'status' => 'finished',
+                            'winner_id' => $winnerId,
+                            'second_place_id' => $secondId,
+                            'third_place_id' => $thirdPlace?->id,
+                        ]);
+                        (new \App\Services\TournamentService())->calculateAndSaveStandings($this);
+                    } else {
+                        // Group phase done, playoff in progress
+                        $this->update([
+                            'status' => in_array($this->status, ['in_progress', 'ongoing']) ? $this->status : 'in_progress',
+                        ]);
+                    }
+                } else {
+                    $this->update(['status' => 'finished']);
+                }
+            } else {
+                $this->update([
+                    'status' => in_array($this->status, ['in_progress', 'ongoing']) ? $this->status : 'ongoing',
+                ]);
+            }
         } else {
             // Knockout / Single Elimination
             $finalMatch = $this->matches->where('bracket_type', 'winners')->sortByDesc('round')->first();
             if ($finalMatch && $finalMatch->status === 'completed' && $finalMatch->winner_id) {
+                $thirdPlace = $this->calculateThirdPlace();
                 $this->update([
                     'status' => 'finished',
                     'winner_id' => $finalMatch->winner_id,
                     'second_place_id' => $finalMatch->loser_id,
+                    'third_place_id' => $thirdPlace?->id,
                 ]);
                 (new \App\Services\TournamentService())->calculateAndSaveStandings($this);
             } else {
@@ -328,6 +451,7 @@ class Tournament extends Model
                     'status' => in_array($this->status, ['in_progress', 'ongoing']) ? $this->status : 'in_progress',
                     'winner_id' => null,
                     'second_place_id' => null,
+                    'third_place_id' => null,
                 ]);
                 $this->standings()->delete();
             }

@@ -30,6 +30,8 @@ class StoreGroupTournamentRequest extends FormRequest
             'best_of_legs' => ['nullable', 'integer', 'min:1', 'max:35'],
             'game_mode' => ['nullable', 'string'],
             'checkout_mode' => ['nullable', 'string'],
+            'tournament_type' => ['nullable', 'string', 'in:groups_only,groups_single_elimination,groups_double_elimination'],
+            'playoff_type' => ['nullable', 'string', 'in:none,single_elimination,double_elimination'],
             'groups' => ['required', 'array', 'min:1'],
             'groups.*.name' => ['required', 'string', 'max:100'],
             'groups.*.player_ids' => ['required', 'array', 'min:2'],

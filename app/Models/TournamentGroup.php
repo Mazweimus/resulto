@@ -76,30 +76,28 @@ class TournamentGroup extends Model
             return $matches;
         }
 
+        $playerIds = $players->pluck('id')->all();
+        $service = app(\App\Services\TournamentGroupService::class);
+        $scheduledPairs = $service->scheduleRoundRobinPairs($playerIds);
+
         $matchNum = 1;
         $round = 1;
 
-        // Round robin pairing: each pair plays once
-        for ($i = 0; $i < $playerCount; $i++) {
-            for ($j = $i + 1; $j < $playerCount; $j++) {
-                $p1 = $players[$i];
-                $p2 = $players[$j];
+        foreach ($scheduledPairs as $pair) {
+            $match = GameMatch::create([
+                'tournament_id' => $this->tournament_id,
+                'tournament_group_id' => $this->id,
+                'bracket_type' => 'group',
+                'round' => $round,
+                'round_name' => "{$this->name} - Kolo {$round}",
+                'match_number' => $matchNum++,
+                'player1_id' => $pair[0],
+                'player2_id' => $pair[1],
+                'status' => 'pending',
+            ]);
 
-                $match = GameMatch::create([
-                    'tournament_id' => $this->tournament_id,
-                    'tournament_group_id' => $this->id,
-                    'bracket_type' => 'group',
-                    'round' => $round,
-                    'round_name' => "{$this->name} - Kolo {$round}",
-                    'match_number' => $matchNum++,
-                    'player1_id' => $p1->id,
-                    'player2_id' => $p2->id,
-                    'status' => 'pending',
-                ]);
-
-                $matches->push($match);
-                $round++;
-            }
+            $matches->push($match);
+            $round++;
         }
 
         return $matches;

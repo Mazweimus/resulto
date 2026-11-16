@@ -57,9 +57,9 @@
         text-align: center;
     }
     .header-winners {
-        background: #f1e9ff;
-        color: #7922ff;
-        border: 1px solid #d4beff;
+        background: #fef2f2;
+        color: #b91c1c;
+        border: 1px solid #fecaca;
     }
     .header-losers {
         background: #fff6e6;
@@ -88,8 +88,52 @@
     .match-card.completed {
         border-left: 4px solid #1bcfb4;
     }
-    .match-card.scheduled {
-        border-left: 4px solid #b66dff;
+    .match-card.scheduled,
+    .match-card.pending {
+        border-left: 4px solid #6c757d;
+    }
+    .match-card.in_progress {
+        border-left: 4px solid #ffc107;
+        box-shadow: 0 0 10px rgba(255, 193, 7, 0.35);
+        background: #fffdf5;
+    }
+    .match-status-dropdown .dropdown-menu {
+        border: 1px solid #e2e8f0;
+        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);
+        border-radius: 8px;
+        padding: 4px;
+    }
+    .match-status-dropdown .dropdown-item {
+        border-radius: 5px;
+        padding: 6px 12px;
+        font-size: 0.8rem;
+        font-weight: 500;
+        color: #1e293b;
+        cursor: pointer;
+        transition: background-color 0.15s ease, color 0.15s ease;
+    }
+    .match-status-dropdown .dropdown-item:hover,
+    .match-status-dropdown .dropdown-item:focus {
+        background-color: var(--brand-red, #C91A17) !important;
+        color: #ffffff !important;
+    }
+    .match-status-dropdown .dropdown-item.active,
+    .match-status-dropdown .dropdown-item:active {
+        background-color: var(--brand-red, #C91A17) !important;
+        color: #ffffff !important;
+        font-weight: 700;
+    }
+    .match-status-dropdown .dropdown-item:hover *,
+    .match-status-dropdown .dropdown-item:focus *,
+    .match-status-dropdown .dropdown-item.active *,
+    .match-status-dropdown .dropdown-item:active * {
+        color: #ffffff !important;
+    }
+    .match-status-dropdown .dropdown-item:hover .badge,
+    .match-status-dropdown .dropdown-item:focus .badge,
+    .match-status-dropdown .dropdown-item.active .badge,
+    .match-status-dropdown .dropdown-item:active .badge {
+        box-shadow: 0 0 0 1.5px #ffffff !important;
     }
     .player-row {
         display: flex;
@@ -113,11 +157,11 @@
         border-radius: 4px;
     }
     .podium-box {
-        background: linear-gradient(135deg, #ffffff 0%, #f9f8ff 100%);
-        border: 2px solid #b66dff;
+        background: linear-gradient(135deg, #ffffff 0%, #fff5f5 100%);
+        border: 2px solid #C91A17;
         border-radius: 12px;
         padding: 20px;
-        box-shadow: 0 6px 20px rgba(182, 109, 255, 0.15);
+        box-shadow: 0 6px 20px rgba(201, 26, 23, 0.15);
     }
     .podium-card {
         border-radius: 10px;
@@ -237,7 +281,7 @@
 
                 {{-- VÝSLEDKOVÁ TABULKA V PŘÍPADĚ UKONČENÉHO TURNAJE --}}
                 @if(in_array($tournament->status, ['finished', 'completed']))
-                    <div class="card border border-primary shadow-sm mb-4" id="results-block" style="background: #faf9ff;">
+                    <div class="card border border-primary shadow-sm mb-4" id="results-block" style="background: #fef8f8;">
                         <div class="card-body p-4">
                             <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 pb-2 border-bottom gap-2">
                                 <div>
@@ -301,7 +345,7 @@
 
                 {{-- KARTA NASAZOVÁNÍ HRÁČŮ PRO FREE FORMÁTY --}}
                 @if((in_array($tournament->format, ['free_oneway_elimination', 'free_double_elimination']) || ($tournament->format === 'groups' && $tournament->playoff_generated)) && !$tournament->is_seeding_finalized)
-                    <div class="card border border-primary shadow-sm mb-4" id="seeding-control-card" style="background: #faf8ff;">
+                    <div class="card border border-primary shadow-sm mb-4" id="seeding-control-card" style="background: #fef8f8;">
                         <div class="card-body p-4">
                             <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 pb-2 border-bottom gap-3">
                                 <div>
@@ -332,7 +376,7 @@
                                         <span class="text-muted d-block text-small mb-1">Nasazeno hráčů</span>
                                         <span class="fs-4 fw-bold text-primary" id="status-assigned-count">{{ $seedingStatus['assigned_count'] ?? 0 }}</span>
                                         <span class="text-muted fs-5"> / {{ $tournament->bracket_size ?? 8 }}</span>
-                                        <small class="text-muted d-block" id="status-min-players">(minimálně {{ $seedingStatus['min_players'] ?? 5 }} hráčů)</small>
+                                        <small class="text-muted d-block" id="status-min-players">(volné pozice = volný los BYE)</small>
                                     </div>
                                 </div>
                                 <div class="col-md-4">
@@ -367,8 +411,8 @@
                     </datalist>
                 @endif
 
-                {{-- PŘEHLED KONEČNÝCH TABULEK SKUPIN PRO NASAZOVÁNÍ DO PAVOUKA --}}
-                @if($tournament->format === 'groups' && $tournament->groups && $tournament->groups->isNotEmpty())
+                {{-- PŘEHLED KONEČNÝCH TABULEK SKUPIN (SKRYTO PO VYGENEROVÁNÍ / ZAHÁJENÍ PLAYOFF) --}}
+                @if(!$tournament->hasPlayoffsStarted() && $tournament->format === 'groups' && $tournament->groups && $tournament->groups->isNotEmpty())
                     <div class="card shadow-sm border mb-4" id="group-standings-reference-card">
                         <div class="card-header bg-white py-3 border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2">
                             <div>

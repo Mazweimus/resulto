@@ -32,7 +32,11 @@ class AuthController extends Controller
 
         if (Auth::attempt($credentials, $remember)) {
             $request->session()->regenerate();
-            return redirect()->intended('/')->with('success', 'Vítejte zpět, ' . Auth::user()->name . '!');
+            $intended = $request->session()->pull('url.intended', route('dashboard'));
+            if ($intended === url('/') || $intended === '/' || empty($intended)) {
+                $intended = route('dashboard');
+            }
+            return redirect()->to($intended)->with('success', 'Vítejte zpět, ' . Auth::user()->name . '!');
         }
 
         return back()->withErrors([
@@ -71,7 +75,7 @@ class AuthController extends Controller
 
         Auth::login($user);
 
-        return redirect('/')->with('success', 'Registrace proběhla úspěšně! Vítejte v systému Resulto.');
+        return redirect()->route('dashboard')->with('success', 'Registrace proběhla úspěšně! Vítejte v systému Milevská liga.');
     }
 
     public function logout(Request $request)

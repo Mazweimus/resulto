@@ -86,10 +86,20 @@ class MatchController extends Controller
             if ($newStatus === 'scheduled') {
                 $newStatus = 'pending';
             }
+            // Ve vyřazovacím pavouku: pokud byl odeslán výsledek s vítězem (např. 2:0, 2:1),
+            // zápas automaticky přechází na 'completed' (i pokud zápas byl ve stavu 'in_progress' či formulář poslal starý stav)
+            if (!$isGroupMatch && ($request->has('player1_legs') || $request->has('player2_legs')) && ($p1Legs > 0 || $p2Legs > 0) && $p1Legs !== $p2Legs) {
+                $newStatus = 'completed';
+            }
             // Ve skupině: pokud byl zadán výsledek (legy > 0) a stav nebyl explicitně 'in_progress',
             // zápas se automaticky označí jako 'completed' (i pokud byl zaslán stav 'pending')
             if ($isGroupMatch && ($p1Legs > 0 || $p2Legs > 0) && $newStatus === 'pending') {
                 $newStatus = 'completed';
+            }
+            // Pokud byl stav explicitně nastaven na 'pending' a nebyly poslány legy, vynulujeme legy
+            if ($newStatus === 'pending' && !$request->has('player1_legs') && !$request->has('player2_legs')) {
+                $p1Legs = 0;
+                $p2Legs = 0;
             }
         } else {
             if ($request->has('player1_legs') || $request->has('player2_legs')) {
@@ -99,15 +109,26 @@ class MatchController extends Controller
             }
         }
 
-        // Vyřazovací zápas nesmí skončit remízou, pokud je dokončen
-        if (!$isGroupMatch && $newStatus === 'completed' && $p1Legs === $p2Legs && ($p1Legs > 0 || $p2Legs > 0)) {
-            if ($request->wantsJson() || $request->ajax() || $request->isJson()) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Vyřazovací zápas nemůže skončit remízou. Jeden z hráčů musí zvítězit.',
-                ], 422);
+        // Vyřazovací zápas nesmí skončit remízou ani bez vítěze, pokud je dokončen
+        if (!$isGroupMatch && $newStatus === 'completed') {
+            if ($p1Legs === 0 && $p2Legs === 0) {
+                if ($request->wantsJson() || $request->ajax() || $request->isJson()) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'Pro dokončení vyřazovacího zápasu musíte zadat výsledek (jeden z hráčů musí zvítězit).',
+                    ], 422);
+                }
+                return back()->with('error', 'Pro dokončení vyřazovacího zápasu musíte zadat výsledek (jeden z hráčů musí zvítězit).');
             }
-            return back()->with('error', 'Vyřazovací zápas nemůže skončit remízou. Jeden z hráčů musí zvítězit.');
+            if ($p1Legs === $p2Legs) {
+                if ($request->wantsJson() || $request->ajax() || $request->isJson()) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'Vyřazovací zápas nemůže skončit remízou. Jeden z hráčů musí zvítězit.',
+                    ], 422);
+                }
+                return back()->with('error', 'Vyřazovací zápas nemůže skončit remízou. Jeden z hráčů musí zvítězit.');
+            }
         }
 
         $winnerId = null;

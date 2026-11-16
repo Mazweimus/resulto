@@ -278,6 +278,10 @@ class TournamentGroupController extends Controller
         $validated = $request->validate([
             'bracket_size' => ['required', 'integer', 'in:4,8,16,32'],
             'bracket_type' => ['required', 'string', 'in:single,double'],
+            'advancing_per_group' => ['nullable', 'integer', 'min:1', 'max:8'],
+            'seeding_method' => ['nullable', 'string', 'in:fair,random,manual,auto'],
+            'auto_seed' => ['nullable', 'boolean'],
+            'finalize_seeding' => ['nullable', 'boolean'],
         ], [
             'bracket_size.required' => 'Zvolte velikost pavouka.',
             'bracket_size.in' => 'Velikost pavouka musí být 4, 8, 16 nebo 32.',
@@ -286,10 +290,25 @@ class TournamentGroupController extends Controller
         ]);
 
         try {
+            $seedingMethod = $request->input('seeding_method');
+            if ($seedingMethod !== null) {
+                $autoSeed = in_array($seedingMethod, ['fair', 'random', 'auto']);
+            } else {
+                $autoSeed = $request->boolean('auto_seed', false);
+                $seedingMethod = $autoSeed ? 'fair' : 'manual';
+            }
+
+            $finalizeSeeding = $autoSeed && $request->boolean('finalize_seeding', false);
+            $advancingPerGroup = $request->filled('advancing_per_group') ? (int) $request->input('advancing_per_group') : null;
+
             $this->playoffService->generatePlayoff(
                 $tournament,
                 (int) $validated['bracket_size'],
-                $validated['bracket_type']
+                $validated['bracket_type'],
+                $autoSeed,
+                $advancingPerGroup,
+                $finalizeSeeding,
+                $seedingMethod
             );
 
             $tournament->refresh();
@@ -298,14 +317,45 @@ class TournamentGroupController extends Controller
             $seedingStatus = $this->playoffService->getPlayoffSeedingStatus($tournament);
             $setupData = $this->playoffService->getPlayoffSetupData($tournament);
 
+            $msg = $autoSeed
+                ? 'Playoff pavouk byl úspěšně vygenerován s automatickým spravedlivým nasazením postupujících!'
+                : 'Playoff pavouk byl úspěšně vygenerován! Nyní nasaďte postupující hráče do slotů.';
+
             return response()->json([
                 'success' => true,
-                'message' => 'Playoff pavouk byl úspěšně vygenerován! Nyní nasaďte postupující hráče do slotů.',
+                'message' => $msg,
                 'playoff_generated' => true,
                 'bracket_type' => $validated['bracket_type'],
                 'bracket_size' => (int) $validated['bracket_size'],
                 'seeding_status' => $seedingStatus,
                 'group_standings' => $setupData['group_standings'],
+                'redirect_url' => route('tournaments.play', $tournament->id),
+            ]);
+        } catch (\InvalidArgumentException $e) {
+            return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
+        }
+    }
+
+    /**
+     * Automatické spravedlivé nasazení ze skupin do pavouka na vyžádání.
+     */
+    public function autoSeedPlayoff(Request $request, Tournament $tournament): JsonResponse
+    {
+        try {
+            $advancingPerGroup = $request->filled('advancing_per_group') ? (int) $request->input('advancing_per_group') : null;
+            $method = $request->input('seeding_method', 'fair');
+            $status = $this->playoffService->autoSeedPlayoff($tournament, null, $advancingPerGroup, $method);
+
+            $msg = ($method === 'random')
+                ? 'Hráči byli do pavouka náhodně rozlosováni.'
+                : 'Hráči byli automaticky spravedlivě nasazeni do pavouka s křížením skupin.';
+
+            return response()->json([
+                'success' => true,
+                'message' => $msg,
+                'bracket_size' => $status['bracket_size'] ?? null,
+                'seeds_count' => $status['assigned_count'] ?? 0,
+                'seeding_status' => $status,
                 'redirect_url' => route('tournaments.play', $tournament->id),
             ]);
         } catch (\InvalidArgumentException $e) {

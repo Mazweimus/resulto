@@ -8382,7 +8382,7 @@
   --bs-gray-700: #495057;
   --bs-gray-800: #343a40;
   --bs-gray-900: #212529;
-  --bs-primary: #b66dff;
+  --bs-primary: #c91a17;
   --bs-secondary: #c3bdbd;
   --bs-success: #1bcfb4;
   --bs-info: #198ae3;
@@ -8390,7 +8390,7 @@
   --bs-danger: #fe7c96;
   --bs-light: #f8f9fa;
   --bs-dark: #3e4b5b;
-  --bs-primary-rgb: 182, 109, 255;
+  --bs-primary-rgb: 201, 26, 23;
   --bs-secondary-rgb: 195, 189, 189;
   --bs-success-rgb: 27, 207, 180;
   --bs-info-rgb: 25, 138, 227;
@@ -11817,7 +11817,7 @@ textarea.is-invalid.tt-hint, .select2-container--default .select2-selection--sin
   --bs-dropdown-link-hover-color: var(--bs-body-color);
   --bs-dropdown-link-hover-bg: var(--bs-tertiary-bg);
   --bs-dropdown-link-active-color: #fff;
-  --bs-dropdown-link-active-bg: #0d6efd;
+  --bs-dropdown-link-active-bg: #C91A17;
   --bs-dropdown-link-disabled-color: var(--bs-tertiary-color);
   --bs-dropdown-item-padding-x: 1rem;
   --bs-dropdown-item-padding-y: 0.25rem;
@@ -21210,7 +21210,7 @@ code {
 }
 
 .bg-gradient-primary {
-  background: linear-gradient(to right, #da8cff, #9a55ff) !important;
+  background: linear-gradient(to right, #ef4444, #c91a17) !important;
 }
 
 .bg-gradient-secondary {
@@ -21845,7 +21845,7 @@ code {
 
 /*Badge gradient variations*/
 .badge-gradient-primary {
-  background: linear-gradient(to right, #da8cff, #9a55ff);
+  background: linear-gradient(to right, #ef4444, #c91a17);
   color: #ffffff;
 }
 
@@ -22293,7 +22293,7 @@ code {
 }
 
 .btn-outline-primary:hover, .btn-outline-primary:focus, .btn-outline-primary:active {
-  background: linear-gradient(to right, #da8cff, #9a55ff);
+  background: linear-gradient(to right, #ef4444, #c91a17);
   color: #000000;
 }
 
@@ -22593,7 +22593,7 @@ code {
 
 /* gradient buttons */
 .btn-gradient-primary {
-  background: linear-gradient(to right, #da8cff, #9a55ff);
+  background: linear-gradient(to right, #ef4444, #c91a17);
   border: 0;
   -webkit-transition: opacity 0.3s ease;
   -moz-transition: opacity 0.3s ease;
@@ -22602,7 +22602,7 @@ code {
   transition: opacity 0.3s ease;
 }
 .btn-gradient-primary:not([disabled]):not(.disabled):active, .btn-gradient-primary:not([disabled]):not(.disabled).active, .show > .btn-gradient-primary.dropdown-toggle {
-  background: linear-gradient(to right, #da8cff, #9a55ff);
+  background: linear-gradient(to right, #ef4444, #c91a17);
 }
 .btn-gradient-primary:hover {
   opacity: 0.8;
@@ -23351,7 +23351,7 @@ code {
   color: #ffffff;
 }
 .form-check .form-check-label input[type=checkbox]:checked + .input-helper:before {
-  background: linear-gradient(to right, #da8cff, #9a55ff);
+  background: linear-gradient(to right, #ef4444, #c91a17);
   border-width: 0;
 }
 .form-check .form-check-label input[type=checkbox]:checked + .input-helper:after {
@@ -23421,7 +23421,7 @@ code {
   right: 6px;
 }
 .form-check .form-check-label input[type=radio]:checked + .input-helper:before {
-  background: linear-gradient(to right, #da8cff, #9a55ff);
+  background: linear-gradient(to right, #ef4444, #c91a17);
   border-width: 0;
 }
 .form-check .form-check-label input[type=radio]:checked + .input-helper:after {
@@ -23449,7 +23449,7 @@ code {
 }
 .form-check-primary.form-check label input[type=checkbox]:checked + .input-helper:before,
 .form-check-primary.form-check label input[type=radio]:checked + .input-helper:before {
-  background: linear-gradient(to right, #da8cff, #9a55ff);
+  background: linear-gradient(to right, #ef4444, #c91a17);
 }
 
 .form-check-secondary.form-check label input[type=checkbox] + .input-helper:before,
@@ -23896,7 +23896,7 @@ dl li {
   background: linear-gradient(to right, #84d9d2, #07cdae);
 }
 .gradient-bullet-list li:nth-child(5):before {
-  background: linear-gradient(to right, #da8cff, #9a55ff);
+  background: linear-gradient(to right, #ef4444, #c91a17);
 }
 
 .bullet-line-list {
@@ -24743,7 +24743,7 @@ dl li {
   color: #b66dff;
 }
 .pws_tabs_container ul.pws_tabs_controll li a.pws_tab_active {
-  background: linear-gradient(to right, #da8cff, #9a55ff);
+  background: linear-gradient(to right, #ef4444, #c91a17);
   color: #fff;
 }
 .pws_tabs_container .demo-tabs {
@@ -25473,7 +25473,7 @@ dl li {
 }
 /* Navbar color variations */
 .navbar.navbar-primary .navbar-menu-wrapper {
-  background: linear-gradient(to right, #da8cff, #9a55ff);
+  background: linear-gradient(to right, #ef4444, #c91a17);
   color: #ffffff;
 }
 .navbar.navbar-primary .navbar-menu-wrapper .search-field .input-group input:-ms-input-placeholder {
@@ -26285,5 +26285,45 @@ dl li {
   width: 100%;
   -webkit-flex-grow: 1;
   flex-grow: 1;
+}
+
+/* Milevská liga - Match Status Dropdown Styling */
+.match-status-dropdown .dropdown-menu {
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);
+  border-radius: 8px;
+  padding: 4px;
+}
+.match-status-dropdown .dropdown-item {
+  border-radius: 5px;
+  padding: 6px 12px;
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: #1e293b;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+.match-status-dropdown .dropdown-item:hover,
+.match-status-dropdown .dropdown-item:focus {
+  background-color: #C91A17 !important;
+  color: #ffffff !important;
+}
+.match-status-dropdown .dropdown-item.active,
+.match-status-dropdown .dropdown-item:active {
+  background-color: #C91A17 !important;
+  color: #ffffff !important;
+  font-weight: 700;
+}
+.match-status-dropdown .dropdown-item:hover *,
+.match-status-dropdown .dropdown-item:focus *,
+.match-status-dropdown .dropdown-item.active *,
+.match-status-dropdown .dropdown-item:active * {
+  color: #ffffff !important;
+}
+.match-status-dropdown .dropdown-item:hover .badge,
+.match-status-dropdown .dropdown-item:focus .badge,
+.match-status-dropdown .dropdown-item.active .badge,
+.match-status-dropdown .dropdown-item:active .badge {
+  box-shadow: 0 0 0 1.5px #ffffff !important;
 }
 /*# sourceMappingURL=maps/style.css.map */

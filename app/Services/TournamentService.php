@@ -298,14 +298,14 @@ class TournamentService
                 continue;
             }
 
-            // In semifinal round when 3rd place match is not resolved, rank losers at 3.–4.
-            if ($roundNum === $semiRound) {
-                $rankFrom = 3;
-                $rankTo = ($count === 1 && !$thirdPlaceMatch) ? 3 : 4;
-            } else {
-                $rankFrom = $currentRank;
-                $rankTo = $currentRank + $count - 1;
-            }
+            // Dynamický výpočet sdílených pozic podle kola pavouka (vzdálenost k od finále):
+            // k = 1 => Semifinále (dělené 3.–4. místo, 7 b.)
+            // k = 2 => Čtvrtfinále (dělené 5.–8. místo, 6 b.)
+            // k = 3 => Osmifinále (dělené 9.–16. místo, 4 b.)
+            // k = 4 => Šestnáctifinále / 1. kolo pavouka 32 (dělené 17.–32. místo, 2 b.)
+            $k = $maxRound ? ($maxRound - $roundNum) : 1;
+            $rankFrom = (int) pow(2, $k) + 1;
+            $rankTo = (int) pow(2, $k + 1);
 
             $rankStr = ($rankFrom === $rankTo)
                 ? "{$rankFrom}."
@@ -323,8 +323,6 @@ class TournamentService
                     'player_name' => $player->name,
                 ];
             }
-
-            $currentRank = max($currentRank + $count, $rankTo + 1);
         }
 
         // Fallback: unranked registered players
@@ -1028,7 +1026,6 @@ class TournamentService
     public function getSeedingStatus(Tournament $tournament): array
     {
         $size = $tournament->playoff_bracket_size ?: ($tournament->bracket_size ?: 8);
-        $minPlayers = (int) ($size / 2) + 1; // 3 pro 4, 5 pro 8, 9 pro 16, 17 pro 32
 
         $r1Matches = $tournament->matches()
             ->where('bracket_type', 'winners')
@@ -1048,21 +1045,18 @@ class TournamentService
         }
 
         $assignedCount = count($assignedPlayerIds);
-        $hasEnoughPlayers = $assignedCount >= $minPlayers;
-        $hasNoEmptyMatches = $emptyMatchesCount === 0;
-        $canFinalize = $hasEnoughPlayers && $hasNoEmptyMatches;
+        // Neomezený pavouk s volnými losy: zrušena podmínka plného obsazení či poloviny bracketu.
+        // Stačí alespoň 1 hráč v pavouku, neobsazená místa automaticky tvoří BYE / volný los.
+        $canFinalize = $assignedCount >= 1;
 
         $errors = [];
-        if (!$hasEnoughPlayers) {
-            $errors[] = "V {$size}členném pavouku musí být nasazeno alespoň {$minPlayers} hráčů (aktuálně {$assignedCount}).";
-        }
-        if (!$hasNoEmptyMatches) {
-            $errors[] = "Žádný zápas 1. kola nesmí mít oba sloty prázdné (aktuálně {$emptyMatchesCount} zcela prázdných zápasů).";
+        if (!$canFinalize) {
+            $errors[] = "V pavouku musí být nasazen alespoň jeden hráč.";
         }
 
         return [
             'bracket_size' => $size,
-            'min_players' => $minPlayers,
+            'min_players' => 1,
             'assigned_count' => $assignedCount,
             'assigned_player_ids' => $assignedPlayerIds,
             'empty_matches_count' => $emptyMatchesCount,
@@ -1116,14 +1110,7 @@ class TournamentService
                     'player2_legs' => 0,
                 ]);
 
-                if ($match->next_match_id) {
-                    $next = GameMatch::find($match->next_match_id);
-                    if ($next) {
-                        if ($match->next_match_slot === 1) $next->player1_id = $p1;
-                        else $next->player2_id = $p1;
-                        $next->save();
-                    }
-                }
+                $match->advanceParticipants();
             } elseif (!$p1 && $p2) {
                 // BYE vs Hráč 2 -> automatická výhra a postup
                 $match->update([
@@ -1135,14 +1122,17 @@ class TournamentService
                     'player2_legs' => 0,
                 ]);
 
-                if ($match->next_match_id) {
-                    $next = GameMatch::find($match->next_match_id);
-                    if ($next) {
-                        if ($match->next_match_slot === 1) $next->player1_id = $p2;
-                        else $next->player2_id = $p2;
-                        $next->save();
-                    }
-                }
+                $match->advanceParticipants();
+            } elseif (!$p1 && !$p2) {
+                // Zcela prázdný zápas -> volný los bez vítěze
+                $match->update([
+                    'is_bye' => true,
+                    'status' => 'completed',
+                    'winner_id' => null,
+                    'loser_id' => null,
+                    'player1_legs' => 0,
+                    'player2_legs' => 0,
+                ]);
             } else {
                 // Oba hráči přítomni -> reálný zápas
                 $match->update([
@@ -1164,10 +1154,21 @@ class TournamentService
             $tournament->players()->sync($status['assigned_player_ids']);
         }
 
-        // Kaskádovité vyhodnocení BYE pro downstream zápasy
-        $tournament->matches()->get()->each(function (GameMatch $match) {
-            $match->checkAndAdvanceBye();
-        });
+        // Kaskádovité vyhodnocení BYE pro všechny downstream zápasy
+        for ($iter = 0; $iter < 5; $iter++) {
+            $changed = false;
+            $matches = $tournament->matches()->where('status', '!=', 'completed')->get();
+            foreach ($matches as $m) {
+                $prevStatus = $m->status;
+                $m->checkAndAdvanceBye();
+                if ($m->refresh()->status !== $prevStatus) {
+                    $changed = true;
+                }
+            }
+            if (!$changed) {
+                break;
+            }
+        }
 
         $tournament->recalculateStatus();
 

@@ -89,7 +89,7 @@
                 </div>
 
                 @forelse($historyTournaments as $ht)
-                    <div class="border rounded p-3 mb-4 shadow-sm" style="background: #faf9ff;">
+                    <div class="border rounded p-3 mb-4 shadow-sm" style="background: #fef8f8;">
                         <div class="d-flex flex-wrap justify-content-between align-items-center border-bottom pb-2 mb-3 gap-2">
                             <div>
                                 <h4 class="mb-1 text-dark fw-bold">

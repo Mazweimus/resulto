@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
-    <title>Přihlášení - Resulto Darts Manager</title>
+    <title>Přihlášení - Milevská liga</title>
     <!-- plugins:css -->
     <link rel="stylesheet" href="{{ asset('assets/vendors/mdi/css/materialdesignicons.min.css') }}">
     <link rel="stylesheet" href="{{ asset('assets/vendors/ti-icons/css/themify-icons.css') }}">
@@ -12,6 +12,33 @@
     <!-- Layout styles -->
     <link rel="stylesheet" href="{{ asset('assets/css/style.css') }}">
     <link rel="shortcut icon" href="{{ asset('assets/images/favicon.png') }}" />
+    <link rel="icon" type="image/x-icon" href="{{ asset('favicon.ico') }}" />
+
+    <style>
+        :root {
+            --bs-primary: #C91A17;
+        }
+        .btn-gradient-primary {
+            background: linear-gradient(to right, #EF4444, #C91A17) !important;
+            border: 0 !important;
+            color: #ffffff !important;
+        }
+        .btn-gradient-primary:hover {
+            background: linear-gradient(to right, #DC2626, #A81512) !important;
+            color: #ffffff !important;
+        }
+        .text-primary {
+            color: #C91A17 !important;
+        }
+        .form-control:focus {
+            border-color: #C91A17 !important;
+            box-shadow: 0 0 0 0.2rem rgba(201, 26, 23, 0.25) !important;
+        }
+        .form-check .form-check-label input[type=checkbox]:checked + .input-helper:before {
+            background: linear-gradient(to right, #EF4444, #C91A17) !important;
+            border-width: 0 !important;
+        }
+    </style>
 </head>
 <body>
     <div class="container-scroller">
@@ -21,9 +48,9 @@
                     <div class="col-lg-4 mx-auto">
                         <div class="auth-form-light text-start p-5 shadow-sm rounded">
                             <div class="brand-logo text-center mb-4">
-                                <a href="{{ url('/') }}" class="text-decoration-none d-inline-flex align-items-center">
-                                    <i class="mdi mdi-bullseye-arrow text-primary me-2 fs-1"></i>
-                                    <span class="fs-2 fw-bold" style="background: linear-gradient(to right, #da8cff, #9a55ff); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">RESULTO</span>
+                                <a href="{{ url('/') }}" class="text-decoration-none d-inline-flex flex-column align-items-center">
+                                    <img src="{{ asset('assets/images/milevska-liga-logo.jpg') }}" alt="Milevská liga" class="mb-2 rounded shadow-sm" style="max-height: 80px; width: auto; object-fit: contain;">
+                                    <span class="fs-2 fw-bold" style="background: linear-gradient(to right, #EF4444, #C91A17); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">MILEVSKÁ LIGA</span>
                                 </a>
                                 <p class="text-muted text-small mt-1 mb-0">Darts Tournament Manager</p>
                             </div>
@@ -86,9 +113,13 @@
                                     Nemáte ještě účet? <a href="{{ route('register') }}" class="text-primary fw-bold">Zaregistrujte se</a>
                                 </div>
 
-                                <div class="text-center mt-3">
+                                <div class="text-center mt-3 d-flex justify-content-center gap-3">
                                     <a href="{{ url('/') }}" class="text-muted text-small text-decoration-none">
-                                        <i class="mdi mdi-arrow-left me-1"></i> Zpět na přehled dashboardu
+                                        <i class="mdi mdi-web me-1"></i> Veřejný web
+                                    </a>
+                                    <span class="text-muted text-small">&bull;</span>
+                                    <a href="{{ route('dashboard') }}" class="text-muted text-small text-decoration-none">
+                                        <i class="mdi mdi-view-dashboard-outline me-1"></i> Dashboard
                                     </a>
                                 </div>
                             </form>

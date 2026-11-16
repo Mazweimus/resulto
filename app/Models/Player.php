@@ -18,6 +18,7 @@ class Player extends Model
 
     protected $appends = [
         'gender_label',
+        'gender_badge_class',
     ];
 
     public function tournaments(): BelongsToMany
@@ -138,5 +139,32 @@ class Player extends Model
             'female' => 'Žena',
             default => 'Muž',
         };
+    }
+
+    public function getGenderBadgeClassAttribute(): string
+    {
+        return $this->isFemale()
+            ? 'bg-danger-subtle text-danger border border-danger-subtle'
+            : 'bg-primary-subtle text-primary border border-primary-subtle';
+    }
+
+    public function isFemale(): bool
+    {
+        return $this->gender === 'female';
+    }
+
+    public function isMale(): bool
+    {
+        return $this->gender === 'male';
+    }
+
+    public function scopeFemale($query)
+    {
+        return $query->where('gender', 'female');
+    }
+
+    public function scopeMale($query)
+    {
+        return $query->where('gender', 'male');
     }
 }

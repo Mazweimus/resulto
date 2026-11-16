@@ -23,7 +23,7 @@ class DartsTournamentTest extends TestCase
 
     public function test_dashboard_page_loads_successfully_with_podium_and_history(): void
     {
-        $response = $this->get('/');
+        $response = $this->get(route('dashboard'));
 
         $response->assertStatus(200);
         $response->assertSee('Darts Dashboard');
@@ -704,7 +704,7 @@ class DartsTournamentTest extends TestCase
             'password' => 'password',
         ]);
 
-        $loginResponse->assertRedirect('/');
+        $loginResponse->assertRedirect(route('dashboard'));
         $this->assertAuthenticated();
 
         $logoutResponse = $this->post('/logout');
@@ -870,7 +870,7 @@ class DartsTournamentTest extends TestCase
         $failResponse2->assertJson(['success' => false]);
     }
 
-    public function test_free_elimination_finalize_seeding_validates_min_players_and_empty_matches(): void
+    public function test_free_elimination_finalize_seeding_supports_bye_matches_and_empty_slots(): void
     {
         $tournament = Tournament::create([
             'name' => 'Free Elim Finalize Validation Test',
@@ -884,34 +884,34 @@ class DartsTournamentTest extends TestCase
         $players = Player::take(6)->get();
         $r1Matches = $tournament->matches()->where('bracket_type', 'winners')->where('round', 1)->orderBy('match_number')->get();
 
-        // 1. Méně než 5 hráčů (např. 4 hráči v různých zápasech) -> selže
-        for ($i = 0; $i < 4; $i++) {
-            $r1Matches[$i]->update(['player1_id' => $players[$i]->id]);
-        }
+        // 1. Zcela prázdný pavouk (0 hráčů) -> selže s chybou
         $resp1 = $this->postJson(route('tournaments.finalizeSeeding', $tournament->id));
         $resp1->assertStatus(422);
         $resp1->assertJson(['success' => false]);
 
-        // 2. 5 hráčů, ale 1 zápas je zcela prázdný (M0 má 2, M1 má 2, M2 má 1, M3 má 0) -> selže
+        // 2. Neúplný pavouk s prázdnými zápasy a volnými losy (např. jen 3 hráči v 8-členném pavouku)
+        // M0 má 2 hráče, M1 má 1 hráče, M2 je prázdný, M3 je prázdný
         $r1Matches[0]->update(['player1_id' => $players[0]->id, 'player2_id' => $players[1]->id]);
-        $r1Matches[1]->update(['player1_id' => $players[2]->id, 'player2_id' => $players[3]->id]);
-        $r1Matches[2]->update(['player1_id' => $players[4]->id, 'player2_id' => null]);
+        $r1Matches[1]->update(['player1_id' => $players[2]->id, 'player2_id' => null]);
+        $r1Matches[2]->update(['player1_id' => null, 'player2_id' => null]);
         $r1Matches[3]->update(['player1_id' => null, 'player2_id' => null]);
 
         $resp2 = $this->postJson(route('tournaments.finalizeSeeding', $tournament->id));
-        $resp2->assertStatus(422);
-        $resp2->assertJson(['success' => false]);
-
-        // 3. Správné rozložení 5 hráčů: M0 má 2, M1 má 1, M2 má 1, M3 má 1 -> projde
-        $r1Matches[1]->update(['player2_id' => null]);
-        $r1Matches[3]->update(['player1_id' => $players[3]->id]);
-
-        $resp3 = $this->postJson(route('tournaments.finalizeSeeding', $tournament->id));
-        $resp3->assertStatus(200);
-        $resp3->assertJson(['success' => true]);
+        $resp2->assertStatus(200);
+        $resp2->assertJson(['success' => true]);
 
         $tournament->refresh();
         $this->assertTrue($tournament->is_seeding_finalized);
+
+        // Hráč 3 (v M1) měl volný los -> automatická výhra a postup do R2
+        $r1M1 = $tournament->matches()->where('bracket_type', 'winners')->where('round', 1)->where('match_number', 2)->first();
+        $this->assertTrue((bool) $r1M1->is_bye);
+        $this->assertEquals('completed', $r1M1->status);
+        $this->assertEquals($players[2]->id, $r1M1->winner_id);
+
+        // V R2 musí být hráč 3 již nasazen
+        $r2M1 = $tournament->matches()->where('bracket_type', 'winners')->where('round', 2)->where('match_number', 1)->first();
+        $this->assertEquals($players[2]->id, $r2M1->player2_id);
     }
 
     public function test_free_elimination_finalize_seeding_evaluates_byes_and_advances(): void
@@ -1256,8 +1256,8 @@ class DartsTournamentTest extends TestCase
         $this->assertEquals('4.', $standings[3]['rank']);
         $this->assertEquals($players[5]->name, $standings[3]['player_name']);
 
-        $this->assertEquals('5.–6.', $standings[4]['rank']);
-        $this->assertEquals('5.–6.', $standings[5]['rank']);
+        $this->assertEquals('5.–8.', $standings[4]['rank']);
+        $this->assertEquals('5.–8.', $standings[5]['rank']);
 
         // UI stránka turnaje zobrazuje sekci pro zápas o 3. a 4. místo
         $playPage = $this->get(route('tournaments.play', $tournament->id));
@@ -1591,13 +1591,13 @@ class DartsTournamentTest extends TestCase
         // 1. Current year leaderboard
         $responseCurrent = $this->get(route('leaderboard', ['season' => 2026]));
         $responseCurrent->assertStatus(200);
-        $responseCurrent->assertSee('Pořadí šipkařů Resulto');
+        $responseCurrent->assertSee('Pořadí šipkařů Milevské ligy');
         $responseCurrent->assertSee('Luke Littler');
 
         // 2. All-Time leaderboard
         $responseAllTime = $this->get(route('leaderboard', ['season' => 'all_time']));
         $responseAllTime->assertStatus(200);
-        $responseAllTime->assertSee('Celkové pořadí šipkařů Resulto — All-Time');
+        $responseAllTime->assertSee('Celkové pořadí šipkařů Milevské ligy — All-Time');
         $responseAllTime->assertSee('Luke Littler');
 
         // 3. Year without tournaments displays friendly empty state

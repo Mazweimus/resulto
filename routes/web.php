@@ -5,12 +5,62 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\LeaderboardController;
 use App\Http\Controllers\MatchController;
 use App\Http\Controllers\PlayerController;
+use App\Http\Controllers\Public\PublicLeaderboardController;
+use App\Http\Controllers\Public\PublicTournamentController;
 use App\Http\Controllers\TournamentController;
 use App\Http\Controllers\TournamentGroupController;
 use Illuminate\Support\Facades\Route;
 
-// Dashboard
-Route::get('/', [DashboardController::class, 'index'])->name('dashboard');
+/*
+|--------------------------------------------------------------------------
+| 1. Veřejná část (Read-Only pro návštěvníky, Vercel design)
+|    Plně přístupná pro všechny uživatele (hosty i přihlášené adminy)
+|--------------------------------------------------------------------------
+*/
+Route::group([], function () {
+    Route::get('/', [PublicTournamentController::class, 'index'])->name('home');
+    Route::get('/live-check', [PublicTournamentController::class, 'liveCheckHome'])->name('public.tournament.live-check-home');
+    Route::get('/turnaj/{tournament}', [PublicTournamentController::class, 'show'])->name('public.tournament.show');
+    Route::get('/turnaj/{tournament}/live-check', [PublicTournamentController::class, 'liveCheck'])->name('public.tournament.live-check');
+    Route::get('/turnaje', [PublicTournamentController::class, 'list'])->name('public.tournaments.list');
+    Route::get('/zebricek', [PublicLeaderboardController::class, 'index'])->name('public.leaderboard');
+    Route::get('/zebricky', [PublicLeaderboardController::class, 'index'])->name('public.zebricky');
+});
+
+/*
+|--------------------------------------------------------------------------
+| 2. Administrace (Chráněná middlewarem auth pod prefixem /admin)
+|--------------------------------------------------------------------------
+*/
+Route::prefix('admin')->middleware('auth')->name('admin.')->group(function () {
+    Route::get('/', [DashboardController::class, 'index'])->name('dashboard');
+    Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard.alias');
+    
+    // Turnaje
+    Route::get('/turnaje', [TournamentController::class, 'index'])->name('tournaments.index');
+    Route::get('/turnaje/vytvorit', [TournamentController::class, 'create'])->name('tournaments.create');
+    Route::get('/turnaje/skupiny/vytvorit', [TournamentGroupController::class, 'create'])->name('tournaments.groups.create');
+    Route::get('/turnaje/{tournament}', [TournamentController::class, 'show'])->name('tournaments.show');
+    Route::get('/turnaje/{tournament}/skupiny', [TournamentGroupController::class, 'show'])->name('tournaments.groups.show');
+    Route::get('/turnaje/{tournament}/pavouk', [TournamentController::class, 'play'])->name('tournaments.play');
+    Route::get('/turnaje/{tournament}/upravit', [TournamentController::class, 'edit'])->name('tournaments.edit');
+    
+    // Hráči
+    Route::get('/hraci', [PlayerController::class, 'index'])->name('players.index');
+    Route::get('/hraci/vytvorit', [PlayerController::class, 'create'])->name('players.create');
+    Route::get('/hraci/{player}/upravit', [PlayerController::class, 'edit'])->name('players.edit');
+    
+    // Žebříčky v administraci
+    Route::get('/zebricek', [LeaderboardController::class, 'index'])->name('leaderboard');
+    Route::get('/zebricky', [LeaderboardController::class, 'index'])->name('zebricky');
+});
+
+/*
+|--------------------------------------------------------------------------
+| 3. Dashboard a základní správa (Backwards compatibility)
+|--------------------------------------------------------------------------
+*/
+Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
 Route::get('/main', function () {
     return redirect()->route('dashboard');
 });
@@ -27,6 +77,8 @@ Route::post('/tournaments/{tournament}/groups/generate-playoff', [TournamentGrou
 Route::get('/tournaments/{tournament}/groups/playoff-setup', [TournamentGroupController::class, 'playoffSetup'])->name('tournaments.groups.playoffSetup');
 Route::post('/tournaments/{tournament}/groups/assign-playoff-slot', [TournamentGroupController::class, 'assignPlayoffSlot'])->name('tournaments.groups.assignPlayoffSlot');
 Route::post('/tournaments/{tournament}/groups/finalize-playoff-seeding', [TournamentGroupController::class, 'finalizePlayoffSeeding'])->name('tournaments.groups.finalizePlayoffSeeding');
+Route::post('/tournaments/{tournament}/groups/auto-seed-playoff', [TournamentGroupController::class, 'autoSeedPlayoff'])->name('tournaments.groups.autoSeedPlayoff');
+Route::post('/tournaments/{tournament}/auto-seed', [TournamentGroupController::class, 'autoSeedPlayoff'])->name('tournaments.autoSeedPlayoff');
 Route::get('/tournaments/create', [TournamentController::class, 'create'])->name('tournaments.create');
 Route::post('/tournaments', [TournamentController::class, 'store'])->name('tournaments.store');
 Route::get('/tournaments/{tournament}/play', [TournamentController::class, 'play'])->name('tournaments.play');

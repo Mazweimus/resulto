@@ -49,36 +49,56 @@ class TournamentStanding extends Model
     }
 
     /**
-     * Calculate points according to official Resulto scale:
-     * - 1. place: 10 points
-     * - 2. place: 9 points
-     * - 3. place: 8 points
-     * - 4. place: 7 points
-     * - 5.–6. place: 6 points (losers in quarterfinal / corresponding LB round)
-     * - 7.–8. place: 5 points
-     * - 9.–12. place: 4 points
-     * - 13.–16. place: 3 points
-     * - 17.–24. place: 2 points
-     * - 25.–32. place: 1 point
+     * Alias for rank_label.
+     */
+    public function getRankAttribute(): string
+    {
+        return $this->rank_label;
+    }
+
+    /**
+     * Dynamický výpočet bodů na základě fáze/kola, ve kterém hráč vypadl (sdílené pozice):
+     * - 1. místo (Vítěz): 10 bodů
+     * - 2. místo (Poražený finalista): 9 bodů
+     * - 3. místo (Vítěz zápasu o 3. místo): 8 bodů
+     * - 4. místo (Poražený ze zápasu o 3. místo): 7 bodů
+     * - 3.–4. místo (Sdílené semifinále bez zápasu o 3. místo): 7 bodů (všichni stejné body)
+     * - 5.–8. místo (Čtvrtfinále / odpovídající kolo LB): 6 bodů (všichni stejné body)
+     * - 9.–16. místo (Osmifinále / odpovídající kolo LB): 4 body (všichni stejné body)
+     * - 17.–32. místo (1. kolo pavouka pro 32 / LB): 2 body (všichni stejné body)
      *
      * @param int $rankFrom
-     * @param int $rankTo
+     * @param int|null $rankTo
      * @return int
      */
-    public static function calculatePoints(int $rankFrom, int $rankTo): int
+    public static function calculatePoints(int $rankFrom, ?int $rankTo = null): int
     {
+        $rankTo = $rankTo ?? $rankFrom;
+
         if ($rankFrom === 1) return 10;
         if ($rankFrom === 2) return 9;
+
+        // Semifinále: pokud byl zápas o 3. místo vyhodnocen samostatně (3. vs 4.), jinak sdílené 3.–4.
         if ($rankFrom === 3) {
             return ($rankTo === 3) ? 8 : 7;
         }
         if ($rankFrom === 4) return 7;
-        if ($rankFrom === 5 || $rankFrom === 6) return 6; // 5.–6. (or 5.–8. in Single Elimination QFs)
-        if ($rankFrom >= 7 && $rankFrom <= 8) return 5;   // 7.–8.
-        if ($rankFrom >= 9 && $rankFrom <= 12) return 4;  // 9.–12. (or 9.–16.)
-        if ($rankFrom >= 13 && $rankFrom <= 16) return 3; // 13.–16.
-        if ($rankFrom >= 17 && $rankFrom <= 24) return 2; // 17.–24.
-        if ($rankFrom >= 25 && $rankFrom <= 32) return 1; // 25.–32.
+
+        // Čtvrtfinále: dělené 5.–6. (Double) nebo 5.–8. (Single) - všichni obdrží shodně 6 bodů
+        if ($rankFrom >= 5 && $rankFrom <= 8) {
+            return 6;
+        }
+
+        // Osmifinále: dělené 9.–12. (Double) nebo 9.–16. (Single) - všichni obdrží shodně 4 body
+        if ($rankFrom >= 9 && $rankFrom <= 16) {
+            return 4;
+        }
+
+        // 1. kolo pavouka 32 (dělené 17.–24. nebo 17.–32.) - všichni obdrží shodně 2 body
+        if ($rankFrom >= 17 && $rankFrom <= 32) {
+            return 2;
+        }
+
         return 1;
     }
 }

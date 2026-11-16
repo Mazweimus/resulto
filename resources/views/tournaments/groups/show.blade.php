@@ -4,6 +4,39 @@
 
 @push('styles')
 <style>
+    /* 0. Výrazné barevné kódování skupin (Skupina A, B, C...) */
+    .group-nav-btn {
+        border-radius: 8px 8px 0 0 !important;
+        border: 2px solid transparent !important;
+        border-bottom: 3px solid transparent !important;
+        transition: all 0.2s ease-in-out;
+        padding: 9px 18px !important;
+        background-color: #f8f9fa;
+        color: #495057;
+        margin-right: 4px;
+        position: relative;
+    }
+    .group-nav-btn:hover {
+        background-color: var(--group-bg, #f0f7ff);
+        color: var(--group-color, #0d6efd);
+    }
+    .group-nav-btn.active {
+        border-top: 4px solid var(--group-color, #0d6efd) !important;
+        border-left: 1px solid #dee2e6 !important;
+        border-right: 1px solid #dee2e6 !important;
+        border-bottom: 3px solid #ffffff !important;
+        background-color: #ffffff !important;
+        color: var(--group-color, #0d6efd) !important;
+        box-shadow: 0 -3px 10px rgba(0,0,0,0.06);
+    }
+    .group-nav-btn.active .group-tab-dot {
+        box-shadow: 0 0 0 3px var(--group-color-glow, rgba(13, 110, 253, 0.25));
+    }
+    .group-banner-accent {
+        border-left: 5px solid var(--group-color) !important;
+        background-color: var(--group-bg);
+    }
+
     /* 1. Dvojité barevné rozlišení: Terče (Board target accents) */
     .target-color-1 { --target-accent: #0d6efd; --target-bg: #e7f1ff; --target-text: #084298; } /* Modrá */
     .target-color-2 { --target-accent: #6f42c1; --target-bg: #f1e6ff; --target-text: #432874; } /* Fialová */
@@ -65,7 +98,7 @@
         min-width: 95px;
     }
     .matrix-cell:hover:not(.diagonal-cell) {
-        box-shadow: inset 0 0 0 2px #b66dff !important;
+        box-shadow: inset 0 0 0 2px #C91A17 !important;
         z-index: 2;
     }
     .matrix-cell.has-target {
@@ -179,8 +212,8 @@
         transition: all 0.15s ease-in-out;
     }
     .matrix-score-input:focus {
-        border-color: #b66dff;
-        box-shadow: 0 0 0 0.2rem rgba(182, 109, 255, 0.25);
+        border-color: #C91A17;
+        box-shadow: 0 0 0 0.2rem rgba(201, 26, 23, 0.25);
         background-color: #ffffff;
     }
     .matrix-score-input::-webkit-outer-spin-button,
@@ -282,6 +315,44 @@
 
     .match-status-dropdown .dropdown-toggle::after {
         margin-left: 0.4em;
+    }
+    .match-status-dropdown .dropdown-menu {
+        border: 1px solid #e2e8f0;
+        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);
+        border-radius: 8px;
+        padding: 4px;
+    }
+    .match-status-dropdown .dropdown-item {
+        border-radius: 5px;
+        padding: 6px 12px;
+        font-size: 0.8rem;
+        font-weight: 500;
+        color: #1e293b;
+        cursor: pointer;
+        transition: background-color 0.15s ease, color 0.15s ease;
+    }
+    .match-status-dropdown .dropdown-item:hover,
+    .match-status-dropdown .dropdown-item:focus {
+        background-color: var(--brand-red, #C91A17) !important;
+        color: #ffffff !important;
+    }
+    .match-status-dropdown .dropdown-item.active,
+    .match-status-dropdown .dropdown-item:active {
+        background-color: var(--brand-red, #C91A17) !important;
+        color: #ffffff !important;
+        font-weight: 700;
+    }
+    .match-status-dropdown .dropdown-item:hover *,
+    .match-status-dropdown .dropdown-item:focus *,
+    .match-status-dropdown .dropdown-item.active *,
+    .match-status-dropdown .dropdown-item:active * {
+        color: #ffffff !important;
+    }
+    .match-status-dropdown .dropdown-item:hover .badge,
+    .match-status-dropdown .dropdown-item:focus .badge,
+    .match-status-dropdown .dropdown-item.active .badge,
+    .match-status-dropdown .dropdown-item:active .badge {
+        box-shadow: 0 0 0 1.5px #ffffff !important;
     }
     .match-card {
         transition: border-color 0.2s ease, box-shadow 0.2s ease;
@@ -413,13 +484,41 @@
                     </div>
                 </div>
 
-                {{-- NAVIGAČNÍ ZÁLOŽKY PRO JEDNOTLIVÉ SKUPINY --}}
+                @php
+                    $groupPalettes = [
+                        ['border' => '#0d6efd', 'bg' => '#f0f7ff', 'badge' => '#0d6efd', 'text' => '#084298', 'glow' => 'rgba(13, 110, 253, 0.25)'],
+                        ['border' => '#6f42c1', 'bg' => '#f8f4ff', 'badge' => '#6f42c1', 'text' => '#432874', 'glow' => 'rgba(111, 66, 193, 0.25)'],
+                        ['border' => '#198754', 'bg' => '#f0fdf4', 'badge' => '#198754', 'text' => '#0f5132', 'glow' => 'rgba(25, 135, 84, 0.25)'],
+                        ['border' => '#fd7e14', 'bg' => '#fff8f0', 'badge' => '#fd7e14', 'text' => '#9a4706', 'glow' => 'rgba(253, 126, 20, 0.25)'],
+                        ['border' => '#087990', 'bg' => '#f0fcff', 'badge' => '#087990', 'text' => '#055160', 'glow' => 'rgba(8, 121, 144, 0.25)'],
+                        ['border' => '#d63384', 'bg' => '#fff0f6', 'badge' => '#d63384', 'text' => '#880e4f', 'glow' => 'rgba(214, 51, 132, 0.25)'],
+                        ['border' => '#b28900', 'bg' => '#fffdf0', 'badge' => '#b28900', 'text' => '#856404', 'glow' => 'rgba(178, 137, 0, 0.25)'],
+                        ['border' => '#6610f2', 'bg' => '#f5f0ff', 'badge' => '#6610f2', 'text' => '#311b92', 'glow' => 'rgba(102, 16, 242, 0.25)'],
+                    ];
+                @endphp
+
+                {{-- NAVIGAČNÍ ZÁLOŽKY PRO JEDNOTLIVÉ SKUPINY S VÝRAZNÝM BAREVNÝM KÓDOVÁNÍM --}}
                 <ul class="nav nav-tabs card-header-tabs border-0" id="groupTabs" role="tablist">
                     @foreach($tournament->groups as $index => $group)
+                        @php
+                            $gp = $groupPalettes[$index % count($groupPalettes)];
+                        @endphp
                         <li class="nav-item" role="presentation">
-                            <button class="nav-link fw-bold {{ $index === 0 ? 'active text-primary' : 'text-dark' }}" id="tab-group-{{ $group->id }}-btn" data-bs-toggle="tab" data-bs-target="#tab-group-{{ $group->id }}" type="button" role="tab" aria-controls="tab-group-{{ $group->id }}" aria-selected="{{ $index === 0 ? 'true' : 'false' }}">
-                                <i class="mdi mdi-view-grid-outline me-1"></i> {{ $group->name }}
-                                <span class="badge bg-light text-dark ms-1">{{ $group->players->count() }}</span>
+                            <button class="nav-link fw-bold group-nav-btn {{ $index === 0 ? 'active' : '' }}" 
+                                    id="tab-group-{{ $group->id }}-btn" 
+                                    data-bs-toggle="tab" 
+                                    data-bs-target="#tab-group-{{ $group->id }}" 
+                                    type="button" 
+                                    role="tab" 
+                                    aria-controls="tab-group-{{ $group->id }}" 
+                                    aria-selected="{{ $index === 0 ? 'true' : 'false' }}"
+                                    style="--group-color: {{ $gp['border'] }}; --group-bg: {{ $gp['bg'] }}; --group-color-glow: {{ $gp['glow'] }};">
+                                <span class="d-inline-block rounded-circle me-1 group-tab-dot" style="width: 11px; height: 11px; background-color: {{ $gp['border'] }};"></span>
+                                <span class="group-tab-name">{{ $group->name }}</span>
+                                <span class="badge rounded-pill ms-1 {{ $index === 0 ? 'text-white' : 'bg-light text-dark border' }}" 
+                                      style="{{ $index === 0 ? 'background-color: ' . $gp['border'] . ';' : '' }}">
+                                    {{ $group->players->count() }}
+                                </span>
                             </button>
                         </li>
                     @endforeach
@@ -433,7 +532,7 @@
 @if($tournament->playoff_generated)
     <div class="row mb-4">
         <div class="col-12">
-            <div class="card shadow-sm border-0 border-start border-5 border-primary" style="background: linear-gradient(135deg, #ffffff 0%, #f7f4fd 100%);">
+            <div class="card shadow-sm border-0 border-start border-5 border-primary" style="background: linear-gradient(135deg, #ffffff 0%, #fff5f5 100%);">
                 <div class="card-body p-4 d-flex flex-wrap align-items-center justify-content-between gap-3">
                     <div>
                         <div class="d-flex align-items-center gap-2 mb-1">
@@ -504,19 +603,20 @@
                     </div>
                 </div>
 
-                {{-- PÓDIUM / VÝSLEDKY JEDNOTLIVÝCH SKUPIN --}}
+                {{-- PÓDIUM / VÝSLEDKY JEDNOTLIVÝCH SKUPIN S BAREVNÝM KÓDOVÁNÍM --}}
                 <div class="row g-3" id="results-podium-container">
-                    @foreach($tournament->groups as $grp)
+                    @foreach($tournament->groups as $grpIndex => $grp)
                         @php
                             $grpStandings = $grp->getStandings();
+                            $grpPalette = $groupPalettes[$grpIndex % count($groupPalettes)];
                         @endphp
                         <div class="col-md-6 col-lg-{{ count($tournament->groups) == 1 ? '12' : (count($tournament->groups) == 2 ? '6' : '4') }}" id="podium-group-{{ $grp->id }}">
-                            <div class="card border border-light-subtle bg-light shadow-sm h-100">
+                            <div class="card border shadow-sm h-100" style="border-top: 4px solid {{ $grpPalette['border'] }} !important; border-color: rgba(0,0,0,0.08);">
                                 <div class="card-header bg-white py-2 px-3 fw-bold d-flex justify-content-between align-items-center border-bottom">
-                                    <span class="text-primary fw-bold fs-6">
+                                    <span class="fw-bold fs-6" style="color: {{ $grpPalette['border'] }};">
                                         <i class="mdi mdi-view-grid-outline me-1"></i> {{ $grp->name }}
                                     </span>
-                                    <span class="badge bg-success-subtle text-success border border-success-subtle py-1 px-2">
+                                    <span class="badge py-1 px-2 fw-bold" style="background-color: {{ $grpPalette['bg'] }}; color: {{ $grpPalette['text'] }}; border: 1px solid {{ $grpPalette['border'] }};">
                                         Konečné pořadí
                                     </span>
                                 </div>
@@ -560,7 +660,7 @@
 
                 <div class="alert alert-light border py-2 px-3 mt-3 mb-0 d-flex align-items-center justify-content-between text-muted" style="font-size: 0.8rem;">
                     <span><i class="mdi mdi-lock text-success me-1"></i> Křížové tabulky a karty zápasů jsou uzamčeny v režimu pouze pro čtení.</span>
-                    <span class="fw-bold text-primary">Resulto Group Stage</span>
+                    <span class="fw-bold text-primary">Milevská liga Group Stage</span>
                 </div>
             </div>
         </div>
@@ -627,6 +727,91 @@
                         </div>
                     </div>
 
+                    <div class="row g-3 mb-4 align-items-stretch">
+                        {{-- 3. Postupující z každé skupiny --}}
+                        <div class="col-12 col-md-6" style="overflow: hidden;">
+                            <div class="card border rounded p-3 bg-white shadow-sm h-100 d-flex flex-column justify-content-between" style="overflow: hidden;">
+                                <div>
+                                    <label class="form-label fw-bold text-dark fs-6 mb-2 d-flex align-items-center gap-1" for="playoff-advancing-select">
+                                        <i class="mdi mdi-account-arrow-right text-primary"></i>
+                                        <span>3. Postupující z každé skupiny:</span>
+                                    </label>
+                                    <select class="form-select border-primary shadow-sm py-2" name="advancing_per_group" id="playoff-advancing-select" style="max-width: 100%;">
+                                        <option value="">Automaticky (podle velikosti pavouka)</option>
+                                        <option value="1">1 nejlepší hráč (vítěz skupiny)</option>
+                                        <option value="2">2 nejlepší hráči (1. a 2. místo)</option>
+                                        <option value="3">3 nejlepší hráči (1.–3. místo)</option>
+                                        <option value="4">4 nejlepší hráči (1.–4. místo)</option>
+                                        <option value="8">8 nejlepších hráčů</option>
+                                    </select>
+                                    <small class="text-muted d-block mt-2" style="font-size: 0.78rem;">
+                                        Zvolte, kolik nejlepších hráčů z každé skupiny postoupí do vyřazovacího pavouka.
+                                    </small>
+                                </div>
+                                <div class="mt-3 pt-2 border-top text-muted" style="font-size: 0.75rem;">
+                                    <i class="mdi mdi-information-outline text-info me-1"></i>
+                                    <span>Zbývající neobsazené sloty v pavouku obdrží volný los (BYE).</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        {{-- 4. Způsob nasazení do pavouka (Možnost A: výběr ze 3 metod) --}}
+                        <div class="col-12 col-md-6" style="overflow: hidden;">
+                            <div class="card border rounded p-3 bg-white shadow-sm h-100 d-flex flex-column justify-content-between" style="overflow: hidden;">
+                                <div>
+                                    <label class="form-label fw-bold text-dark fs-6 mb-2 d-flex align-items-center gap-1">
+                                        <i class="mdi mdi-shuffle-variant text-primary"></i>
+                                        <span>4. Způsob nasazení do pavouka:</span>
+                                    </label>
+                                    <div class="d-flex flex-column gap-2 mb-2">
+                                        {{-- a) Automatické spravedlivé nasazení --}}
+                                        <label class="card border p-2 mb-0 playoff-seeding-card bg-primary-subtle border-primary shadow-sm" for="seeding-method-fair" style="cursor: pointer; transition: all 0.15s ease-in-out;">
+                                            <div class="d-flex align-items-start gap-2">
+                                                <input class="form-check-input m-0 flex-shrink-0 mt-1" type="radio" name="seeding_method" id="seeding-method-fair" value="fair" checked style="float: none; width: 1.15em; height: 1.15em;">
+                                                <div class="flex-grow-1">
+                                                    <strong class="d-block text-dark" style="font-size: 0.82rem;">Automatické spravedlivé nasazení</strong>
+                                                    <small class="text-muted d-block" style="font-size: 0.72rem; line-height: 1.25;">Křížení skupin (1A vs 2B). Vítězové skupin získávají přednostně BYE.</small>
+                                                </div>
+                                            </div>
+                                        </label>
+
+                                        {{-- b) Náhodné nasazení --}}
+                                        <label class="card border p-2 mb-0 playoff-seeding-card shadow-sm" for="seeding-method-random" style="cursor: pointer; transition: all 0.15s ease-in-out;">
+                                            <div class="d-flex align-items-start gap-2">
+                                                <input class="form-check-input m-0 flex-shrink-0 mt-1" type="radio" name="seeding_method" id="seeding-method-random" value="random" style="float: none; width: 1.15em; height: 1.15em;">
+                                                <div class="flex-grow-1">
+                                                    <strong class="d-block text-dark" style="font-size: 0.82rem;">Náhodné nasazení (Random draw)</strong>
+                                                    <small class="text-muted d-block" style="font-size: 0.72rem; line-height: 1.25;">Postupující hráči budou do pozic pavouka rozlosováni náhodně.</small>
+                                                </div>
+                                            </div>
+                                        </label>
+
+                                        {{-- c) Ruční nasazení --}}
+                                        <label class="card border p-2 mb-0 playoff-seeding-card shadow-sm" for="seeding-method-manual" style="cursor: pointer; transition: all 0.15s ease-in-out;">
+                                            <div class="d-flex align-items-start gap-2">
+                                                <input class="form-check-input m-0 flex-shrink-0 mt-1" type="radio" name="seeding_method" id="seeding-method-manual" value="manual" style="float: none; width: 1.15em; height: 1.15em;">
+                                                <div class="flex-grow-1">
+                                                    <strong class="d-block text-dark" style="font-size: 0.82rem;">Ruční nasazení (Manual / Free)</strong>
+                                                    <small class="text-muted d-block" style="font-size: 0.72rem; line-height: 1.25;">Prázdné sloty pro ruční přiřazení hráčů přímo v pavouku.</small>
+                                                </div>
+                                            </div>
+                                        </label>
+                                    </div>
+                                </div>
+
+                                {{-- Checkbox pro BYE (aktivní při automatickém / náhodném nasazení) --}}
+                                <div class="pt-2 border-top" id="finalize-seeding-container">
+                                    <div class="d-flex align-items-center gap-2">
+                                        <input class="form-check-input m-0 flex-shrink-0" type="checkbox" name="finalize_seeding" id="playoff-finalize-seeding" value="1" checked style="float: none; width: 1.2em; height: 1.2em;">
+                                        <label class="form-check-label small fw-medium text-dark m-0" for="playoff-finalize-seeding" style="cursor: pointer; font-size: 0.78rem;">
+                                            Okamžitě potvrdit a posunout volné losy (BYE) do 2. kola
+                                        </label>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
                     <div class="border rounded p-3 bg-light">
                         <div class="d-flex flex-wrap justify-content-between align-items-center mb-2 gap-2">
                             <h6 class="fw-bold text-dark mb-0">
@@ -664,10 +849,11 @@
                         </div>
                     </div>
                 </div>
-                <div class="modal-footer bg-light">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Zrušit</button>
-                    <button type="submit" class="btn btn-gradient-primary fw-bold px-4 shadow-sm" id="btn-submit-generate-playoff">
-                        <i class="mdi mdi-play-circle-outline me-1"></i> Vygenerovat pavouka a přejít k nasazení
+                <div class="modal-footer border-0 d-flex justify-content-end align-items-center gap-2 px-4 pb-4 w-100">
+                    <button type="button" class="btn btn-secondary px-4 m-0" data-bs-dismiss="modal">Zrušit</button>
+                    <button type="submit" class="btn btn-primary btn-gradient-primary fw-bold px-4 d-flex align-items-center gap-2 shadow-sm m-0" id="btn-generate">
+                        <i class="mdi mdi-play-circle-outline"></i>
+                        <span>Generovat pavouka...</span>
                     </button>
                 </div>
             </form>
@@ -695,17 +881,31 @@
             $groupPlayers = $group->players;
             $matches = $group->matches;
             $standings = $group->getStandings();
+            $gp = $groupPalettes[$index % count($groupPalettes)];
         @endphp
         <div class="tab-pane fade {{ $index === 0 ? 'show active' : '' }}" id="tab-group-{{ $group->id }}" role="tabpanel" aria-labelledby="tab-group-{{ $group->id }}-btn">
             
+            {{-- BAREVNÝ BANNER SKUPINY --}}
+            <div class="alert shadow-sm border py-2 px-3 mb-3 d-flex flex-wrap align-items-center justify-content-between gap-2" style="background-color: {{ $gp['bg'] }}; border-color: {{ $gp['border'] }} !important; border-left: 6px solid {{ $gp['border'] }} !important;">
+                <div class="d-flex align-items-center gap-2">
+                    <span class="badge fw-bold" style="background-color: {{ $gp['border'] }}; color: #ffffff;">{{ $group->name }}</span>
+                    <span class="fw-bold" style="color: {{ $gp['text'] }}; font-size: 0.95rem;">Základní skupina {{ $group->name }} &bull; {{ $groupPlayers->count() }} hráčů</span>
+                </div>
+                <div class="d-flex align-items-center gap-2">
+                    <span class="badge bg-white text-dark border px-2 py-1 shadow-sm" style="font-size: 0.78rem;">
+                        <i class="mdi mdi-trophy-outline text-warning me-1"></i> 1 vyhraný leg = 1 bod
+                    </span>
+                </div>
+            </div>
+
             {{-- 1. KŘÍŽOVÁ TABULKA (MATRIX GRID) --}}
             <div class="row mb-4">
                 <div class="col-12">
-                    <div class="card shadow-sm border-0">
+                    <div class="card shadow-sm border-0" style="border-top: 4px solid {{ $gp['border'] }} !important;">
                         <div class="card-header bg-white py-3 border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2">
                             <div>
-                                <h5 class="card-title text-primary fw-bold mb-0">
-                                    <i class="mdi mdi-grid text-primary me-2"></i> Křížová tabulka zápasů: {{ $group->name }}
+                                <h5 class="card-title fw-bold mb-0" style="color: {{ $gp['border'] }};">
+                                    <i class="mdi mdi-grid me-2" style="color: {{ $gp['border'] }};"></i> Křížová tabulka zápasů: {{ $group->name }}
                                 </h5>
                                 <small class="text-muted">
                                     Kliknutím na buňku otevřete <strong>plovoucí okénko detailu zápasu</strong> (úprava soupeřů, prohození, terč, čas). Zapsané výsledky se okamžitě ukládají a zrcadlí.
@@ -913,12 +1113,14 @@
             <div class="row g-4">
                 {{-- TABULKA POŘADÍ VE SKUPINĚ S MEDAILEMI --}}
                 <div class="col-lg-7">
-                    <div class="card shadow-sm border-0 h-100">
+                    <div class="card shadow-sm border-0 h-100" style="border-top: 4px solid {{ $gp['border'] }} !important;">
                         <div class="card-header bg-white py-3 border-bottom d-flex justify-content-between align-items-center">
-                            <h5 class="card-title text-primary fw-bold mb-0">
+                            <h5 class="card-title fw-bold mb-0" style="color: {{ $gp['border'] }};">
                                 <i class="mdi mdi-format-list-numbered text-warning me-2"></i> Tabulka: {{ $group->name }}
                             </h5>
-                            <span class="badge bg-primary fs-7">2 body za výhru, 1 za remízu</span>
+                            <span class="badge fw-bold" style="background-color: {{ $gp['border'] }}; color: #ffffff;">
+                                <i class="mdi mdi-trophy-outline me-1"></i> 1 vyhraný leg = 1 bod
+                            </span>
                         </div>
                         <div class="card-body p-0">
                             <div class="table-responsive">
@@ -993,9 +1195,9 @@
 
                 {{-- SEZNAM ZÁPASŮ VE SKUPINĚ S TERČI A DROPDOWNEM STAVU --}}
                 <div class="col-lg-5">
-                    <div class="card shadow-sm border-0 h-100">
+                    <div class="card shadow-sm border-0 h-100" style="border-top: 4px solid {{ $gp['border'] }} !important;">
                         <div class="card-header bg-white py-3 border-bottom d-flex justify-content-between align-items-center">
-                            <h5 class="card-title text-primary fw-bold mb-0">
+                            <h5 class="card-title fw-bold mb-0" style="color: {{ $gp['border'] }};">
                                 <i class="mdi mdi-bullseye-arrow text-danger me-2"></i> Zápasy: {{ $group->name }}
                             </h5>
                             <span class="badge bg-light text-dark border">{{ $matches->count() }} zápasů</span>
@@ -1574,8 +1776,8 @@
             const p2Legs = parseInt(popoverP2Legs.value, 10) || 0;
             let status = isReset ? 'pending' : (popoverForm.querySelector('input[name="popover_status"]:checked')?.value || 'pending');
 
-            // Pokud byl zadán výsledek a není to reset ani explicitní in_progress, zajistíme status completed
-            if (!isReset && (p1Legs > 0 || p2Legs > 0) && status === 'pending') {
+            // Pokud byl zadán výsledek a není to reset, automaticky zajistíme status completed (i ze stavu in_progress či pending)
+            if (!isReset && (p1Legs > 0 || p2Legs > 0)) {
                 status = 'completed';
                 const completedRadio = popoverForm.querySelector('input[name="popover_status"][value="completed"]');
                 if (completedRadio) completedRadio.checked = true;
@@ -1691,6 +1893,31 @@
         if (btnP1Dec) btnP1Dec.addEventListener('click', () => updateLegScore(true, -1));
         if (btnP2Inc) btnP2Inc.addEventListener('click', () => updateLegScore(false, 1));
         if (btnP2Dec) btnP2Dec.addEventListener('click', () => updateLegScore(false, -1));
+
+        if (popoverP1Legs) {
+            popoverP1Legs.addEventListener('input', function () {
+                const p1 = parseInt(popoverP1Legs.value, 10) || 0;
+                const p2 = parseInt(popoverP2Legs.value, 10) || 0;
+                if (p1 > 0 || p2 > 0) {
+                    const completedRadio = popoverForm.querySelector('input[name="popover_status"][value="completed"]');
+                    if (completedRadio) completedRadio.checked = true;
+                }
+                updatePopoverResultColors();
+                scheduleAutosave(300);
+            });
+        }
+        if (popoverP2Legs) {
+            popoverP2Legs.addEventListener('input', function () {
+                const p1 = parseInt(popoverP1Legs.value, 10) || 0;
+                const p2 = parseInt(popoverP2Legs.value, 10) || 0;
+                if (p1 > 0 || p2 > 0) {
+                    const completedRadio = popoverForm.querySelector('input[name="popover_status"][value="completed"]');
+                    if (completedRadio) completedRadio.checked = true;
+                }
+                updatePopoverResultColors();
+                scheduleAutosave(300);
+            });
+        }
 
         // Změna stavu přes rádio button
         popoverForm.querySelectorAll('input[name="popover_status"]').forEach(radio => {
@@ -2512,13 +2739,21 @@
             const groupCount = {{ $tournament->groups->count() }} || 1;
             const selectedSizeRadio = document.querySelector('input[name="bracket_size"]:checked');
             const bracketSize = selectedSizeRadio ? parseInt(selectedSizeRadio.value, 10) : 4;
+            const advSelect = document.getElementById('playoff-advancing-select');
+            const customAdv = advSelect && advSelect.value ? parseInt(advSelect.value, 10) : null;
 
-            // Výpočet: Počet postupujících na skupinu = (Velikost pavouka / Počet skupin)
-            const advancingPerGroup = Math.max(1, Math.floor(bracketSize / groupCount));
+            // Výpočet: Počet postupujících na skupinu = vybraná volba nebo (Velikost pavouka / Počet skupin)
+            const advancingPerGroup = customAdv || Math.max(1, Math.floor(bracketSize / groupCount));
+            const totalAdvancing = advancingPerGroup * groupCount;
+            const byesCount = Math.max(0, bracketSize - totalAdvancing);
 
             const badge = document.getElementById('advancing-per-group-badge');
             if (badge) {
-                badge.textContent = `Top ${advancingPerGroup} z každé skupiny (${bracketSize} míst v pavouku)`;
+                let badgeHtml = `Top ${advancingPerGroup} z každé skupiny (${totalAdvancing} postupujících do ${bracketSize} míst)`;
+                if (byesCount > 0) {
+                    badgeHtml += ` <span class="badge bg-warning text-dark ms-1">${byesCount}× BYE</span>`;
+                }
+                badge.innerHTML = badgeHtml;
             }
 
             document.querySelectorAll('.group-advancing-col').forEach(col => {
@@ -2566,26 +2801,68 @@
             radio.addEventListener('change', updateAdvancingPlayersPreview);
         });
 
+        const advSelectEl = document.getElementById('playoff-advancing-select');
+        if (advSelectEl) {
+            advSelectEl.addEventListener('change', updateAdvancingPlayersPreview);
+        }
+
+        // Vizuální aktivace a reakce na volbu způsobu nasazení do pavouka
+        function updateSeedingMethodCards() {
+            const selectedRadio = document.querySelector('input[name="seeding_method"]:checked');
+            const selectedMethod = selectedRadio ? selectedRadio.value : 'fair';
+
+            document.querySelectorAll('.playoff-seeding-card').forEach(card => {
+                const radio = card.querySelector('input[name="seeding_method"]');
+                if (radio && radio.checked) {
+                    card.classList.add('bg-primary-subtle', 'border-primary');
+                } else {
+                    card.classList.remove('bg-primary-subtle', 'border-primary');
+                }
+            });
+
+            const finalizeContainer = document.getElementById('finalize-seeding-container');
+            const finalizeCheckbox = document.getElementById('playoff-finalize-seeding');
+            if (finalizeContainer && finalizeCheckbox) {
+                if (selectedMethod === 'manual') {
+                    finalizeContainer.classList.add('d-none');
+                    finalizeCheckbox.checked = false;
+                    finalizeCheckbox.disabled = true;
+                } else {
+                    finalizeContainer.classList.remove('d-none');
+                    finalizeCheckbox.disabled = false;
+                    finalizeCheckbox.checked = true;
+                }
+            }
+        }
+
+        document.querySelectorAll('input[name="seeding_method"]').forEach(radio => {
+            radio.addEventListener('change', updateSeedingMethodCards);
+        });
+
         const modalGeneratePlayoffEl = document.getElementById('modal-generate-playoff');
         if (modalGeneratePlayoffEl) {
             modalGeneratePlayoffEl.addEventListener('show.bs.modal', function () {
                 fetchAndRefreshPlayoffModal();
             });
-            modalGeneratePlayoffEl.addEventListener('shown.bs.modal', updateAdvancingPlayersPreview);
+            modalGeneratePlayoffEl.addEventListener('shown.bs.modal', function () {
+                updateAdvancingPlayersPreview();
+                updateSeedingMethodCards();
+            });
         }
 
         // Spustit jednou při načtení
         updateAdvancingPlayersPreview();
+        updateSeedingMethodCards();
 
         // 11. AJAX ODESLÁNÍ FORMULÁŘE PRO VYGENEROVÁNÍ PLAYOFF
         const formGeneratePlayoff = document.getElementById('form-generate-playoff');
         if (formGeneratePlayoff) {
             formGeneratePlayoff.addEventListener('submit', async function (e) {
                 e.preventDefault();
-                const btnSubmit = document.getElementById('btn-submit-generate-playoff');
+                const btnSubmit = document.getElementById('btn-generate') || document.getElementById('btn-submit-generate-playoff');
                 if (btnSubmit) {
                     btnSubmit.disabled = true;
-                    btnSubmit.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Generuji pavouka...';
+                    btnSubmit.innerHTML = '<span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span> <span>Generuji pavouka...</span>';
                 }
 
                 try {
@@ -2607,7 +2884,7 @@
                         alert(resData.message || 'Chyba při generování playoff.');
                         if (btnSubmit) {
                             btnSubmit.disabled = false;
-                            btnSubmit.innerHTML = '<i class="mdi mdi-play-circle-outline me-1"></i> Vygenerovat pavouka a přejít k nasazení';
+                            btnSubmit.innerHTML = '<i class="mdi mdi-play-circle-outline"></i> <span>Generovat pavouka...</span>';
                         }
                     }
                 } catch (err) {
@@ -2615,7 +2892,7 @@
                     alert('Chyba komunikace se serverem.');
                     if (btnSubmit) {
                         btnSubmit.disabled = false;
-                        btnSubmit.innerHTML = '<i class="mdi mdi-play-circle-outline me-1"></i> Vygenerovat pavouka a přejít k nasazení';
+                        btnSubmit.innerHTML = '<i class="mdi mdi-play-circle-outline"></i> <span>Generovat pavouka...</span>';
                     }
                 }
             });

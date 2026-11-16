@@ -14,8 +14,8 @@
         transition: all 0.2s ease-in-out;
     }
     .selected-player-item:hover {
-        border-color: #b66dff;
-        background: #fafbff;
+        border-color: #C91A17;
+        background: #fef2f2;
     }
 
     /* Dokonalé odsazení radio buttonů pro volbu pohlaví */
@@ -47,10 +47,10 @@
         transition: background-color 0.15s ease-in-out;
     }
     .player-table-row:hover {
-        background-color: #f7f4fd !important;
+        background-color: #fef2f2 !important;
     }
     .player-table-row.is-selected {
-        background-color: #f0eaff !important;
+        background-color: #fee2e2 !important;
     }
 
     /* Sticky pravý sidebar */
@@ -90,8 +90,8 @@
         min-height: 100px;
     }
     .group-dropzone.drag-over {
-        background-color: #f3ecff !important;
-        border-color: #b66dff !important;
+        background-color: #fee2e2 !important;
+        border-color: #C91A17 !important;
     }
 </style>
 @endpush

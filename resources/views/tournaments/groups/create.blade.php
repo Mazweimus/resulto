@@ -14,8 +14,8 @@
         transition: all 0.2s ease-in-out;
     }
     .selected-player-item:hover {
-        border-color: #b66dff;
-        background: #fafbff;
+        border-color: #C91A17;
+        background: #fef2f2;
     }
 
     /* Řádky tabulky hráčů */
@@ -24,10 +24,10 @@
         transition: background-color 0.15s ease-in-out;
     }
     .player-table-row:hover {
-        background-color: #f7f4fd !important;
+        background-color: #fef2f2 !important;
     }
     .player-table-row.is-selected {
-        background-color: #f0eaff !important;
+        background-color: #fee2e2 !important;
     }
 
     /* Sticky pravý sidebar */
@@ -48,9 +48,9 @@
         transition: all 0.2s ease-in-out;
     }
     .group-drop-zone.drag-over {
-        background-color: #f3e8ff !important;
-        border-color: #b66dff !important;
-        box-shadow: 0 0 10px rgba(182, 109, 255, 0.2);
+        background-color: #fee2e2 !important;
+        border-color: #C91A17 !important;
+        box-shadow: 0 0 10px rgba(201, 26, 23, 0.2);
     }
     .player-draggable {
         cursor: grab;
@@ -68,14 +68,14 @@
     .player-draggable:hover {
         transform: translateY(-1px);
         box-shadow: 0 4px 8px rgba(0,0,0,0.06);
-        border-color: #b66dff;
+        border-color: #C91A17;
     }
     .player-draggable:active,
     .player-draggable.dragging {
         cursor: grabbing;
         opacity: 0.45;
         transform: scale(0.98);
-        border-color: #7922ff;
+        border-color: #A81512;
     }
     .group-card {
         border-radius: 10px;
@@ -102,7 +102,7 @@
         font-weight: 700;
     }
     .step-pill.active {
-        background: #b66dff;
+        background: #C91A17;
         color: #ffffff;
     }
     .step-pill.completed {

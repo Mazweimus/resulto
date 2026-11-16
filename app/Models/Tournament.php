@@ -238,6 +238,26 @@ class Tournament extends Model
     }
 
     /**
+     * Zda byla vygenerována či zahájena vyřazovací fáze (playoff / pavouk / free elimination).
+     */
+    public function hasPlayoffsStarted(): bool
+    {
+        // 1. Skupinový turnaj: playoff byl vygenerován (nebo existují vyřazovací zápasy)
+        if ($this->format === 'groups') {
+            return (bool) $this->playoff_generated
+                || $this->matches()->whereNull('tournament_group_id')->where('bracket_type', '!=', 'group')->exists();
+        }
+
+        // 2. Samostatné FREE elimination turnaje
+        if (in_array($this->format, ['free_oneway_elimination', 'free_double_elimination'])) {
+            return true;
+        }
+
+        // 3. Ostatní vyřazovací formáty
+        return in_array($this->format, ['single_elimination', 'double_elimination', 'knockout']);
+    }
+
+    /**
      * Convert this tournament from Single Elimination to Double Elimination.
      */
     public function convertSingleToDouble(): void
@@ -272,6 +292,70 @@ class Tournament extends Model
     public function calculateStandings(): array
     {
         return (new \App\Services\TournamentService())->calculateStandings($this);
+    }
+
+    /**
+     * Vrací mapu vazeb propadu poražených z Winners Bracketu (A) do Losers Bracketu (B).
+     *
+     * @return array{wb_to_drop: array<int, int>, lb_slot_to_drop: array<string, int>}
+     */
+    public function getLoserDropMapping(): array
+    {
+        $mapping = [
+            'wb_to_drop' => [],
+            'lb_slot_to_drop' => [],
+        ];
+
+        if (!$this->isDoubleElimination()) {
+            return $mapping;
+        }
+
+        $matches = $this->relationLoaded('matches')
+            ? $this->matches
+            : $this->matches()->get();
+
+        $wbMatchesWithDrop = $matches
+            ->where('bracket_type', 'winners')
+            ->whereNotNull('loser_match_id')
+            ->sortBy(fn($m) => sprintf('%05d-%05d', $m->round, $m->match_number))
+            ->values();
+
+        $dropNumber = 1;
+        foreach ($wbMatchesWithDrop as $m) {
+            $num = $dropNumber++;
+            $mapping['wb_to_drop'][$m->id] = $num;
+            if ($m->loser_match_id && $m->loser_match_slot) {
+                $slotKey = "{$m->loser_match_id}_{$m->loser_match_slot}";
+                $mapping['lb_slot_to_drop'][$slotKey] = $num;
+            }
+        }
+
+        return $mapping;
+    }
+
+    /**
+     * Spočítá unikátní kontrolní otisk (fingerprint) živého stavu turnaje.
+     * Používá se pro ultra-rychlé porovnání, zda došlo ke změně v administraci bez nutnosti zbytečného přenosu dat.
+     */
+    public function getLiveFingerprint(): string
+    {
+        $matches = $this->matches()
+            ->select('id', 'status', 'player1_id', 'player2_id', 'player1_legs', 'player2_legs', 'winner_id', 'loser_id', 'updated_at')
+            ->get();
+
+        $matchStrings = [];
+        foreach ($matches as $m) {
+            $up = $m->updated_at ? $m->updated_at->timestamp : '0';
+            $matchStrings[] = "{$m->id}:{$m->status}:{$m->player1_id}:{$m->player2_id}:{$m->player1_legs}:{$m->player2_legs}:{$m->winner_id}:{$up}";
+        }
+
+        $playoff = $this->playoff_generated ? '1' : '0';
+        $seeding = $this->is_seeding_finalized ? '1' : '0';
+        $tournUp = $this->updated_at ? $this->updated_at->timestamp : '0';
+        $tournamentPart = "{$this->id}_{$this->status}_{$this->winner_id}_{$this->second_place_id}_{$this->third_place_id}_{$playoff}_{$seeding}_{$tournUp}";
+        $matchesPart = implode('|', $matchStrings);
+
+        return md5("{$tournamentPart}_{$matchesPart}");
     }
 
     /**

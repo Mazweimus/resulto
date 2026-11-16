@@ -442,6 +442,7 @@ class TournamentController extends Controller
         $thirdPlaceMatch = $tournament->thirdPlaceMatch;
         $thirdPlace = $tournament->thirdPlace ?? $tournament->calculateThirdPlace();
         $standings = (new \App\Services\TournamentService())->calculateStandings($tournament);
+        $loserDropMapping = $tournament->getLoserDropMapping();
 
         $allPlayers = Player::orderBy('name')->get();
 
@@ -508,7 +509,8 @@ class TournamentController extends Controller
             'standings',
             'allPlayers',
             'tournamentPlayers',
-            'seedingStatus'
+            'seedingStatus',
+            'loserDropMapping'
         ));
     }
 

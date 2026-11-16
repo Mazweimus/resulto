@@ -100,9 +100,22 @@ class LeaderboardController extends Controller
         // Pokud je ročník bez turnajů nebo bez bodů, předáváme prázdnou kolekci pro prázdný stav
         $displayPlayers = ($tournamentsCount > 0 && $leaderboard->isNotEmpty()) ? $leaderboard : collect();
 
+        // 1. Celkový žebříček (muži i ženy dohromady)
+        $overallLeaderboard = $displayPlayers;
+
+        // 2. Žebříček žen (pouze hráčky s gender === 'female')
+        $womenLeaderboard = $displayPlayers->filter(function ($p) {
+            return $p->gender === 'female' || (method_exists($p, 'isFemale') && $p->isFemale());
+        })->values();
+
+        $activeTab = $request->query('tab', 'overall');
+
         return view('leaderboard.index', [
             'players' => $displayPlayers,
             'leaderboard' => $displayPlayers,
+            'overallLeaderboard' => $overallLeaderboard,
+            'womenLeaderboard' => $womenLeaderboard,
+            'activeTab' => $activeTab,
             'seasonParam' => $seasonParam,
             'isAllTime' => $isAllTime,
             'selectedYear' => $selectedYear,

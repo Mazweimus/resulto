@@ -559,23 +559,23 @@ class TournamentGroupTest extends TestCase
         $this->assertEquals($p4->id, $standings[0]['player_id']);
         $this->assertEquals(6, $standings[0]['points']);
 
-        // Ověříme, že Alice má 2 body a diff -2
+        // Ověříme, že Alice má 3 body (1 vyhraný leg = 1 bod) a diff -2
         $aliceStanding = $standings->firstWhere('player_id', $p1->id);
         $bobStanding = $standings->firstWhere('player_id', $p2->id);
 
-        $this->assertEquals(2, $aliceStanding['points']);
-        $this->assertEquals(2, $bobStanding['points']);
+        $this->assertEquals(3, $aliceStanding['points']);
+        $this->assertEquals(3, $bobStanding['points']);
         $this->assertEquals(-2, $aliceStanding['legs_diff']);
         $this->assertEquals(-2, $bobStanding['legs_diff']);
         $this->assertEquals(3, $aliceStanding['legs_won']);
         $this->assertEquals(3, $bobStanding['legs_won']);
 
-        // H2H Alice vs Bob: Alice vyhrála 2:1, takže její rank musí být lepší (menší číslo) než Bobův
+        // H2H Alice vs Bob: Při shodných bodech i rozdílu legů rozhoduje H2H: Alice vyhrála 2:1, takže její rank musí být lepší (menší číslo) než Bobův
         $this->assertLessThan($bobStanding['rank'], $aliceStanding['rank'], 'Alice musí být před Bobem díky výhře ve vzájemném zápase.');
     }
 
     /**
-     * Test, že vzájemný zápas má vyšší prioritu než rozdíl legů při shodném počtu bodů.
+     * Test, že rozdíl legů má vyšší prioritu než vzájemný zápas při shodném počtu bodů (1. body, 2. rozdíl legů, 3. vzájemný zápas).
      */
     public function test_standings_prioritize_head_to_head_over_leg_difference_when_points_are_equal(): void
     {
@@ -622,39 +622,40 @@ class TournamentGroupTest extends TestCase
             ]);
         };
 
-        // P1 vs P4: P1 vyhraje 2:0 (+2 diff, 2 body)
+        // P1 vs P4: P1 vyhraje 2:0 (2 vyhrané legy, diff +2)
         $updateMatch($p1->id, $p4->id, 2, 0);
 
-        // P1 vs P3: remíza 1:1 (0 diff, 1 bod) => P1 má celkem 3 body, diff +1
+        // P1 vs P3: remíza 1:1 (1 vyhraný leg, diff 0)
         $updateMatch($p1->id, $p3->id, 1, 1);
 
-        // P2 vs P4: remíza 1:1 (0 diff, 1 bod)
+        // P1 vs P2: P2 vyhrává 2:1 nad P1 (P1: 1 leg, diff -1; P2: 2 legy, diff +1)
+        $updateMatch($p2->id, $p1->id, 2, 1);
+
+        // P2 vs P4: remíza 1:1 (1 leg, diff 0)
         $updateMatch($p2->id, $p4->id, 1, 1);
 
-        // P2 vs P3: P2 prohraje 0:2 (-2 diff, 0 bodů)
-        $updateMatch($p2->id, $p3->id, 0, 2);
-
-        // VZÁJEMNÝ ZÁPAS P2 vs P1: P2 vyhrává 2:1 (+1 diff, 2 body)!
-        $updateMatch($p2->id, $p1->id, 2, 1);
+        // P2 vs P3: P2 prohraje 1:2 (1 leg, diff -1)
+        $updateMatch($p2->id, $p3->id, 1, 2);
 
         // P3 vs P4: P3 vyhraje 2:0
         $updateMatch($p3->id, $p4->id, 2, 0);
 
         // Výsledek:
-        // P1 má 3 body a diff 0 (4:4)
-        // P2 má 3 body a diff -1 (3:4) -> horší diff než P1!
-        // Ale P2 vyhrál vzájemný zápas nad P1 2:1!
+        // P1: celkem 2 + 1 + 1 = 4 body (legy 4:3, diff +1)
+        // P2: celkem 2 + 1 + 1 = 4 body (legy 4:4, diff 0)
+        // P2 sice vyhrál vzájemný zápas (2:1), ale P1 má lepší rozdíl legů (+1 vs 0)!
         $standings = (new \App\Actions\RecalculateGroupStandingsAction())->execute($group);
 
         $p1Standing = $standings->firstWhere('player_id', $p1->id);
         $p2Standing = $standings->firstWhere('player_id', $p2->id);
 
-        $this->assertEquals(3, $p1Standing['points']);
-        $this->assertEquals(3, $p2Standing['points']);
-        $this->assertGreaterThan($p2Standing['legs_diff'], $p1Standing['legs_diff'], 'P1 má lepší celkový rozdíl legů.');
+        $this->assertEquals(4, $p1Standing['points']);
+        $this->assertEquals(4, $p2Standing['points']);
+        $this->assertEquals(1, $p1Standing['legs_diff']);
+        $this->assertEquals(0, $p2Standing['legs_diff']);
 
-        // Priorita: P2 musí mít lepší (menší) rank než P1 díky vzájemnému zápasu!
-        $this->assertLessThan($p1Standing['rank'], $p2Standing['rank'], 'Vítěz vzájemného zápasu P2 musí být v tabulce před P1.');
+        // Priorita: P1 má lepší rozdíl legů, proto musí být v tabulce před P2 (menší číslo ranku)
+        $this->assertLessThan($p2Standing['rank'], $p1Standing['rank'], 'P1 musí být před P2 díky lepšímu rozdílu legů, přestože prohrál vzájemný zápas.');
     }
 
     /**

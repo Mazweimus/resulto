@@ -717,12 +717,8 @@ class PlayoffAndConversionTest extends TestCase
         $playResponse = $this->get(route('tournaments.play', $tournament->id));
         $playResponse->assertOk();
 
-        // Ověříme přítomnost referenčních tabulek skupin na stránce nasazování
-        $playResponse->assertSee('id="group-standings-reference-card"', false);
-        $playResponse->assertSee('id="collapse-group-reference-tables"', false);
-        $playResponse->assertSee('Konečné tabulky skupin (přehled pro nasazování do pavouka)');
-        $playResponse->assertSee('Skupina A');
-        $playResponse->assertSee('Skupina B');
+        // Ověříme skrytí referenčních tabulek skupin po zahájení playoff (požadavek 3)
+        $playResponse->assertDontSee('id="group-standings-reference-card"', false);
         $playResponse->assertSee('seeding-slot-select');
     }
 
@@ -882,9 +878,9 @@ class PlayoffAndConversionTest extends TestCase
 
         $this->assertEquals($lukeH->id, $grpAPlayers[2]['id']);
         $this->assertEquals(3, $grpAPlayers[2]['rank']);
-        $this->assertEquals(0, $grpAPlayers[2]['points']);
+        $this->assertEquals(1, $grpAPlayers[2]['points']);
 
-        // Skupina B pořadí: Smith (4b, rank 1), Beau (2b, rank 2), Littler (0b, rank 3)
+        // Skupina B pořadí: Smith (4b, rank 1), Beau (2b, rank 2), Littler (1b ze získaného legu, rank 3)
         $grpBPlayers = $groupStandings[1]['players'];
         $this->assertEquals($smith->id, $grpBPlayers[0]['id']);
         $this->assertEquals(1, $grpBPlayers[0]['rank']);
@@ -896,7 +892,7 @@ class PlayoffAndConversionTest extends TestCase
 
         $this->assertEquals($littler->id, $grpBPlayers[2]['id']);
         $this->assertEquals(3, $grpBPlayers[2]['rank']);
-        $this->assertEquals(0, $grpBPlayers[2]['points']);
+        $this->assertEquals(1, $grpBPlayers[2]['points']);
 
         // 2. Ověření zobrazení v Blade šabloně skupin (groups.show)
         $showResp = $this->get(route('tournaments.groups.show', $tournament->id));
@@ -931,9 +927,562 @@ class PlayoffAndConversionTest extends TestCase
         // Ověření správných popisků v dropdownu: "Jméno Hráče (Skupina X – X. místo, X b.)"
         $playResp->assertSee('Gerwyn Price (Skupina A – 1. místo, 4 b.)');
         $playResp->assertSee('Fallon Sherrock (Skupina A – 2. místo, 2 b.)');
-        $playResp->assertSee('Luke Humphries (Skupina A – 3. místo, 0 b.)');
+        $playResp->assertSee('Luke Humphries (Skupina A – 3. místo, 1 b.)');
         $playResp->assertSee('Michael Smith (Skupina B – 1. místo, 4 b.)');
         $playResp->assertSee('Beau Greaves (Skupina B – 2. místo, 2 b.)');
-        $playResp->assertSee('Luke Littler (Skupina B – 3. místo, 0 b.)');
+        $playResp->assertSee('Luke Littler (Skupina B – 3. místo, 1 b.)');
+    }
+
+    /**
+     * Test 13: Neomezený pavouk s volnými losy (BYE matches) a skrytí tabulky skupin po zahájení playoff.
+     */
+    public function test_unrestricted_bracket_with_bye_matches_and_hiding_of_group_tables(): void
+    {
+        $tournament = Tournament::create([
+            'name' => 'BYE Bracket & Hidden Table Test',
+            'format' => 'groups',
+            'status' => 'ongoing',
+        ]);
+
+        $p1 = Player::create(['name' => 'Player 1', 'gender' => 'male']);
+        $p2 = Player::create(['name' => 'Player 2', 'gender' => 'male']);
+        $p3 = Player::create(['name' => 'Player 3', 'gender' => 'male']);
+        $p4 = Player::create(['name' => 'Player 4', 'gender' => 'male']);
+
+        $groupA = TournamentGroup::create([
+            'tournament_id' => $tournament->id,
+            'name' => 'Skupina A',
+            'order' => 1,
+        ]);
+        $groupA->players()->attach([$p1->id, $p2->id]);
+
+        $groupB = TournamentGroup::create([
+            'tournament_id' => $tournament->id,
+            'name' => 'Skupina B',
+            'order' => 2,
+        ]);
+        $groupB->players()->attach([$p3->id, $p4->id]);
+
+        GameMatch::create([
+            'tournament_id' => $tournament->id,
+            'tournament_group_id' => $groupA->id,
+            'bracket_type' => 'group',
+            'round' => 1,
+            'match_number' => 1,
+            'player1_id' => $p1->id,
+            'player2_id' => $p2->id,
+            'player1_legs' => 2,
+            'player2_legs' => 0,
+            'winner_id' => $p1->id,
+            'loser_id' => $p2->id,
+            'status' => 'completed',
+        ]);
+
+        GameMatch::create([
+            'tournament_id' => $tournament->id,
+            'tournament_group_id' => $groupB->id,
+            'bracket_type' => 'group',
+            'round' => 1,
+            'match_number' => 2,
+            'player1_id' => $p3->id,
+            'player2_id' => $p4->id,
+            'player1_legs' => 2,
+            'player2_legs' => 1,
+            'winner_id' => $p3->id,
+            'loser_id' => $p4->id,
+            'status' => 'completed',
+        ]);
+
+        // 1. Vygenerujeme 8-členný pavouk (má 4 zápasy v R1)
+        $playoffService = app(\App\Services\PlayoffService::class);
+        $playoffService->generatePlayoff($tournament, 8, 'single');
+        $tournament->refresh();
+        $this->assertTrue((bool) $tournament->playoff_generated);
+        $this->assertTrue($tournament->hasPlayoffsStarted());
+
+        // 2. Nasadíme pouze 3 hráče (neomezený pavouk - není vyžadováno plné obsazení ani polovina)
+        $r1Matches = $tournament->matches()
+            ->where('bracket_type', 'winners')
+            ->where('round', 1)
+            ->whereNull('tournament_group_id')
+            ->orderBy('match_number')
+            ->get();
+        $this->assertCount(4, $r1Matches);
+
+        // M0: p1 vs p2 (reálný zápas)
+        $playoffService->assignPlayoffSlot($tournament, $r1Matches[0]->id, 1, $p1->id);
+        $playoffService->assignPlayoffSlot($tournament, $r1Matches[0]->id, 2, $p2->id);
+
+        // M1: p3 vs null (volný los pro p3)
+        $playoffService->assignPlayoffSlot($tournament, $r1Matches[1]->id, 1, $p3->id);
+
+        // M2 a M3: zůstávají zcela prázdné
+
+        $status = $playoffService->getPlayoffSeedingStatus($tournament);
+        $this->assertTrue($status['can_finalize'], 'Nasazení lze uzavřít i při neúplném počtu hráčů a prázdných zápasech.');
+        $this->assertEmpty($status['errors']);
+
+        // 3. Uzavřeme nasazení
+        $finalizeResp = $this->postJson(route('tournaments.finalizeSeeding', $tournament->id));
+        $finalizeResp->assertOk();
+        $finalizeResp->assertJson(['success' => true]);
+
+        // 4. Ověříme vyhodnocení BYE a postup hráčů
+        $r1Matches[1]->refresh();
+        $this->assertTrue((bool) $r1Matches[1]->is_bye);
+        $this->assertEquals('completed', $r1Matches[1]->status);
+        $this->assertEquals($p3->id, $r1Matches[1]->winner_id);
+
+        // V Semifinále (R2, M1) musí být p3 automaticky posunut do slotu 2
+        $r2M1 = $tournament->matches()
+            ->where('bracket_type', 'winners')
+            ->where('round', 2)
+            ->where('match_number', 1)
+            ->first();
+        $this->assertEquals($p3->id, $r2M1->player2_id);
+
+        // Prázdné zápasy M2 a M3 byly označeny jako BYE s winner_id null
+        $r1Matches[2]->refresh();
+        $this->assertTrue((bool) $r1Matches[2]->is_bye);
+        $this->assertNull($r1Matches[2]->winner_id);
+
+        $r1Matches[3]->refresh();
+        $this->assertTrue((bool) $r1Matches[3]->is_bye);
+        $this->assertNull($r1Matches[3]->winner_id);
+
+        // R2 M2 je kaskádovitě dokončen jako BYE bez vítěze
+        $r2M2 = $tournament->matches()
+            ->where('bracket_type', 'winners')
+            ->where('round', 2)
+            ->where('match_number', 2)
+            ->first();
+        $this->assertTrue((bool) $r2M2->is_bye);
+        $this->assertEquals('completed', $r2M2->status);
+
+        // 5. Ověříme UI na stránce tournaments.play:
+        // Tabulka skupin musí být SKRYTA (@if(!$tournament->hasPlayoffsStarted()))
+        $playView = $this->get(route('tournaments.play', $tournament->id));
+        $playView->assertOk();
+        $playView->assertDontSee('id="group-standings-reference-card"', false);
+        $playView->assertSee('Volný los (BYE)');
+        $playView->assertSee('Volný los (Postup)');
+    }
+
+    /**
+     * Test 14: Dynamické body za konečné umístění (sdílené pozice 3.–4., 5.–8., 9.–16.).
+     */
+    public function test_dynamic_points_and_shared_ranks_across_bracket_rounds(): void
+    {
+        $tournament = Tournament::create([
+            'name' => 'Dynamic Points 16-Bracket Test',
+            'format' => 'free_oneway_elimination',
+            'bracket_size' => 16,
+            'status' => 'ongoing',
+        ]);
+
+        $tournamentService = new \App\Services\TournamentService();
+        $tournamentService->generateFreeOnewayBracket($tournament, 16);
+
+        $players = [];
+        for ($i = 1; $i <= 16; $i++) {
+            $players[$i] = Player::create(['name' => "Player {$i}", 'gender' => 'male']);
+        }
+        $tournament->players()->sync(array_map(fn($p) => $p->id, $players));
+
+        // R1: 8 zápasů (Osmifinále) - nasadíme 16 hráčů
+        $r1Matches = $tournament->matches()->where('bracket_type', 'winners')->where('round', 1)->orderBy('match_number')->get();
+        for ($m = 0; $m < 8; $m++) {
+            $pA = $players[($m * 2) + 1];
+            $pB = $players[($m * 2) + 2];
+            $r1Matches[$m]->update([
+                'player1_id' => $pA->id,
+                'player2_id' => $pB->id,
+                'player1_legs' => 2,
+                'player2_legs' => 0,
+                'winner_id' => $pA->id,
+                'loser_id' => $pB->id,
+                'status' => 'completed',
+            ]);
+            $r1Matches[$m]->advanceParticipants();
+        }
+
+        // R2: 4 zápasy (Čtvrtfinále)
+        $r2Matches = $tournament->matches()->where('bracket_type', 'winners')->where('round', 2)->orderBy('match_number')->get();
+        for ($m = 0; $m < 4; $m++) {
+            $match = $r2Matches[$m];
+            $match->update([
+                'player1_legs' => 2,
+                'player2_legs' => 1,
+                'winner_id' => $match->player1_id,
+                'loser_id' => $match->player2_id,
+                'status' => 'completed',
+            ]);
+            $match->advanceParticipants();
+        }
+
+        // R3: 2 zápasy (Semifinále - bez zápasu o 3. místo)
+        $r3Matches = $tournament->matches()->where('bracket_type', 'winners')->where('round', 3)->orderBy('match_number')->get();
+        for ($m = 0; $m < 2; $m++) {
+            $match = $r3Matches[$m];
+            $match->update([
+                'player1_legs' => 2,
+                'player2_legs' => 0,
+                'winner_id' => $match->player1_id,
+                'loser_id' => $match->player2_id,
+                'status' => 'completed',
+            ]);
+            $match->advanceParticipants();
+        }
+
+        // R4: 1 zápas (Finále)
+        $finalMatch = $tournament->matches()->where('bracket_type', 'winners')->where('round', 4)->first();
+        $finalMatch->update([
+            'player1_legs' => 2,
+            'player2_legs' => 1,
+            'winner_id' => $finalMatch->player1_id,
+            'loser_id' => $finalMatch->player2_id,
+            'status' => 'completed',
+        ]);
+        $finalMatch->advanceParticipants();
+
+        // Spočteme a uložíme pořadí
+        $standings = $tournamentService->calculateAndSaveStandings($tournament);
+
+        $this->assertCount(16, $standings);
+
+        // 1. místo: 10 bodů
+        $first = $standings->firstWhere('player_id', $finalMatch->winner_id);
+        $this->assertEquals('1.', $first->rank);
+        $this->assertEquals(10, $first->points);
+
+        // 2. místo: 9 bodů
+        $second = $standings->firstWhere('player_id', $finalMatch->loser_id);
+        $this->assertEquals('2.', $second->rank);
+        $this->assertEquals(9, $second->points);
+
+        // Poražení semifinalisté (2 hráči): sdílené 3.–4. místo, 7 bodů každý!
+        $semiLosers = $standings->filter(fn($s) => $s->rank === '3.–4.');
+        $this->assertCount(2, $semiLosers);
+        foreach ($semiLosers as $sl) {
+            $this->assertEquals(3, $sl->rank_from);
+            $this->assertEquals(4, $sl->rank_to);
+            $this->assertEquals(7, $sl->points, 'Poražení semifinalisté musí obdržet shodně 7 bodů.');
+        }
+
+        // Poražení čtvrtfinalisté (4 hráči): sdílené 5.–8. místo, 6 bodů každý!
+        $qfLosers = $standings->filter(fn($s) => $s->rank === '5.–8.');
+        $this->assertCount(4, $qfLosers);
+        foreach ($qfLosers as $ql) {
+            $this->assertEquals(5, $ql->rank_from);
+            $this->assertEquals(8, $ql->rank_to);
+            $this->assertEquals(6, $ql->points, 'Poražení čtvrtfinalisté musí obdržet shodně 6 bodů.');
+        }
+
+        // Poražení v osmifinále (8 hráčů): sdílené 9.–16. místo, 4 body každý!
+        $r16Losers = $standings->filter(fn($s) => $s->rank === '9.–16.');
+        $this->assertCount(8, $r16Losers);
+        foreach ($r16Losers as $rl) {
+            $this->assertEquals(9, $rl->rank_from);
+            $this->assertEquals(16, $rl->rank_to);
+            $this->assertEquals(4, $rl->points, 'Poražení v osmifinále musí obdržet shodně 4 body.');
+        }
+    }
+
+    /**
+     * Test 15: Automatické spravedlivé nasazení ze skupin (křížení skupin a BYE pro vítěze).
+     */
+    public function test_automatic_fair_seeding_crosses_groups_and_awards_byes_to_group_winners(): void
+    {
+        $tournament = Tournament::create([
+            'name' => 'Auto Seed Fair Seeding Test',
+            'format' => 'groups',
+            'tournament_type' => 'groups_single_elimination',
+            'status' => 'ongoing',
+        ]);
+
+        $groupA = TournamentGroup::create(['tournament_id' => $tournament->id, 'name' => 'Skupina A', 'order' => 1]);
+        $groupB = TournamentGroup::create(['tournament_id' => $tournament->id, 'name' => 'Skupina B', 'order' => 2]);
+
+        $a1 = Player::create(['name' => 'A1 Winner', 'gender' => 'male']);
+        $a2 = Player::create(['name' => 'A2 Second', 'gender' => 'male']);
+        $a3 = Player::create(['name' => 'A3 Third', 'gender' => 'male']);
+
+        $b1 = Player::create(['name' => 'B1 Winner', 'gender' => 'male']);
+        $b2 = Player::create(['name' => 'B2 Second', 'gender' => 'male']);
+        $b3 = Player::create(['name' => 'B3 Third', 'gender' => 'male']);
+
+        $groupA->players()->attach([$a1->id, $a2->id, $a3->id]);
+        $groupB->players()->attach([$b1->id, $b2->id, $b3->id]);
+        $tournament->players()->attach([$a1->id, $a2->id, $a3->id, $b1->id, $b2->id, $b3->id]);
+
+        // Skupina A zápasy:
+        // A1 vyhraje 2:0 a 2:1 -> 4 body (4 vyhrané legy)
+        // A2 vyhraje nad A3 2:0, prohraje s A1 1:2 -> 3 body (3 vyhrané legy)
+        // A3 prohraje 0:2 a 0:2 -> 0 bodů
+        GameMatch::create([
+            'tournament_id' => $tournament->id,
+            'tournament_group_id' => $groupA->id,
+            'bracket_type' => 'group',
+            'round' => 1,
+            'match_number' => 1,
+            'player1_id' => $a1->id,
+            'player2_id' => $a2->id,
+            'player1_legs' => 2,
+            'player2_legs' => 1,
+            'status' => 'completed',
+            'winner_id' => $a1->id,
+            'loser_id' => $a2->id,
+        ]);
+        GameMatch::create([
+            'tournament_id' => $tournament->id,
+            'tournament_group_id' => $groupA->id,
+            'bracket_type' => 'group',
+            'round' => 1,
+            'match_number' => 2,
+            'player1_id' => $a1->id,
+            'player2_id' => $a3->id,
+            'player1_legs' => 2,
+            'player2_legs' => 0,
+            'status' => 'completed',
+            'winner_id' => $a1->id,
+            'loser_id' => $a3->id,
+        ]);
+        GameMatch::create([
+            'tournament_id' => $tournament->id,
+            'tournament_group_id' => $groupA->id,
+            'bracket_type' => 'group',
+            'round' => 1,
+            'match_number' => 3,
+            'player1_id' => $a2->id,
+            'player2_id' => $a3->id,
+            'player1_legs' => 2,
+            'player2_legs' => 0,
+            'status' => 'completed',
+            'winner_id' => $a2->id,
+            'loser_id' => $a3->id,
+        ]);
+
+        // Skupina B zápasy:
+        GameMatch::create([
+            'tournament_id' => $tournament->id,
+            'tournament_group_id' => $groupB->id,
+            'bracket_type' => 'group',
+            'round' => 1,
+            'match_number' => 4,
+            'player1_id' => $b1->id,
+            'player2_id' => $b2->id,
+            'player1_legs' => 2,
+            'player2_legs' => 1,
+            'status' => 'completed',
+            'winner_id' => $b1->id,
+            'loser_id' => $b2->id,
+        ]);
+        GameMatch::create([
+            'tournament_id' => $tournament->id,
+            'tournament_group_id' => $groupB->id,
+            'bracket_type' => 'group',
+            'round' => 1,
+            'match_number' => 5,
+            'player1_id' => $b1->id,
+            'player2_id' => $b3->id,
+            'player1_legs' => 2,
+            'player2_legs' => 0,
+            'status' => 'completed',
+            'winner_id' => $b1->id,
+            'loser_id' => $b3->id,
+        ]);
+        GameMatch::create([
+            'tournament_id' => $tournament->id,
+            'tournament_group_id' => $groupB->id,
+            'bracket_type' => 'group',
+            'round' => 1,
+            'match_number' => 6,
+            'player1_id' => $b2->id,
+            'player2_id' => $b3->id,
+            'player1_legs' => 2,
+            'player2_legs' => 0,
+            'status' => 'completed',
+            'winner_id' => $b2->id,
+            'loser_id' => $b3->id,
+        ]);
+
+        // Vygenerujeme pavouka pro 8 hráčů s automatickým nasazením a okamžitou finalizací
+        $genResp = $this->postJson(route('tournaments.groups.generatePlayoff', $tournament->id), [
+            'bracket_size' => 8,
+            'bracket_type' => 'single',
+            'auto_seed' => 1,
+            'finalize_seeding' => 1,
+        ]);
+
+        $genResp->assertOk();
+        $genResp->assertJson(['success' => true]);
+
+        $tournament->refresh();
+        $this->assertTrue($tournament->playoff_generated);
+        $this->assertTrue($tournament->is_seeding_finalized);
+
+        // Ověříme zápasy 1. kola:
+        $r1Matches = $tournament->matches()
+            ->where('bracket_type', 'winners')
+            ->where('round', 1)
+            ->whereNull('tournament_group_id')
+            ->orderBy('match_number')
+            ->get();
+
+        $this->assertCount(4, $r1Matches);
+
+        // M1 a M3: Vítězové skupin A1 a B1 jsou v opačných polovinách pavouka (M1 a M3)
+        // a mají volný los (BYE), protože celkem postupuje 6 hráčů do pavouka pro 8
+        $m1 = $r1Matches[0];
+        $m2 = $r1Matches[1];
+        $m3 = $r1Matches[2];
+        $m4 = $r1Matches[3];
+
+        $this->assertEquals($a1->id, $m1->player1_id);
+        $this->assertNull($m1->player2_id);
+        $this->assertTrue((bool) $m1->is_bye);
+        $this->assertEquals('completed', $m1->status);
+        $this->assertEquals($a1->id, $m1->winner_id);
+
+        $this->assertEquals($b1->id, $m3->player1_id);
+        $this->assertNull($m3->player2_id);
+        $this->assertTrue((bool) $m3->is_bye);
+        $this->assertEquals('completed', $m3->status);
+        $this->assertEquals($b1->id, $m3->winner_id);
+
+        // M2 a M4: Křížení skupin! V žádném zápase nehrají hráči ze stejné skupiny
+        $groupAPlayerIds = [$a1->id, $a2->id, $a3->id];
+        $groupBPlayerIds = [$b1->id, $b2->id, $b3->id];
+
+        // M2: Jeden hráč ze skupiny A, druhý ze skupiny B
+        $m2Players = array_filter([$m2->player1_id, $m2->player2_id]);
+        $this->assertCount(2, $m2Players);
+        $m2HasA = in_array($m2->player1_id, $groupAPlayerIds) || in_array($m2->player2_id, $groupAPlayerIds);
+        $m2HasB = in_array($m2->player1_id, $groupBPlayerIds) || in_array($m2->player2_id, $groupBPlayerIds);
+        $this->assertTrue($m2HasA && $m2HasB, 'M2 musí křížit hráče z různých skupin (A a B).');
+
+        // M4: Jeden hráč ze skupiny A, druhý ze skupiny B
+        $m4Players = array_filter([$m4->player1_id, $m4->player2_id]);
+        $this->assertCount(2, $m4Players);
+        $m4HasA = in_array($m4->player1_id, $groupAPlayerIds) || in_array($m4->player2_id, $groupAPlayerIds);
+        $m4HasB = in_array($m4->player1_id, $groupBPlayerIds) || in_array($m4->player2_id, $groupBPlayerIds);
+        $this->assertTrue($m4HasA && $m4HasB, 'M4 musí křížit hráče z různých skupin (A a B).');
+
+        // R2 (Semifinále): A1 a B1 byli automaticky posunuti do semifinálových zápasů
+        $r2Matches = $tournament->matches()
+            ->where('bracket_type', 'winners')
+            ->where('round', 2)
+            ->whereNull('tournament_group_id')
+            ->orderBy('match_number')
+            ->get();
+
+        $this->assertCount(2, $r2Matches);
+        $this->assertEquals($a1->id, $r2Matches[0]->player1_id, 'A1 musí být automaticky v Semifinále 1 po BYE.');
+        $this->assertEquals($b1->id, $r2Matches[1]->player1_id, 'B1 musí být automaticky v Semifinále 2 po BYE.');
+    }
+
+    /**
+     * Test 16: Samostatný auto-seed endpoint a nastavení počtu postupujících ze skupiny.
+     */
+    public function test_auto_seed_playoff_endpoint_and_custom_advancing_per_group(): void
+    {
+        $tournament = $this->createCompletedGroupTournament('groups_single_elimination');
+
+        // Vygenerujeme prázdný pavouk pro 8 hráčů
+        $this->postJson(route('tournaments.groups.generatePlayoff', $tournament->id), [
+            'bracket_size' => 8,
+            'bracket_type' => 'single',
+            'auto_seed' => 0,
+        ])->assertOk();
+
+        $tournament->refresh();
+        $this->assertFalse($tournament->is_seeding_finalized);
+
+        // Zavoláme auto-seed endpoint s omezením na 1 postupujícího z každé skupiny
+        $resp = $this->postJson(route('tournaments.groups.autoSeedPlayoff', $tournament->id), [
+            'bracket_size' => 8,
+            'advancing_per_group' => 1,
+        ]);
+
+        $resp->assertOk();
+        $resp->assertJson([
+            'success' => true,
+            'bracket_size' => 8,
+            'seeds_count' => 2, // 2 skupiny * 1 postupující = 2 nasazení hráči
+        ]);
+
+        // Ověříme, že v 1. kole jsou obsazeni pouze tito 2 vítězové
+        $r1Matches = $tournament->matches()
+            ->where('bracket_type', 'winners')
+            ->where('round', 1)
+            ->whereNull('tournament_group_id')
+            ->orderBy('match_number')
+            ->get();
+
+        $assignedCount = 0;
+        foreach ($r1Matches as $m) {
+            if ($m->player1_id) $assignedCount++;
+            if ($m->player2_id) $assignedCount++;
+        }
+
+        $this->assertEquals(2, $assignedCount);
+    }
+
+    /**
+     * Test 17: Volba metody nasazení (random a manual) v generování playoff.
+     */
+    public function test_generate_playoff_with_random_and_manual_seeding_methods(): void
+    {
+        // 1. Test manuálního nasazení (seeding_method = 'manual')
+        $tournament1 = $this->createCompletedGroupTournament('groups_single_elimination');
+        $respManual = $this->postJson(route('tournaments.groups.generatePlayoff', $tournament1->id), [
+            'bracket_size' => 4,
+            'bracket_type' => 'single',
+            'seeding_method' => 'manual',
+        ]);
+        $respManual->assertOk();
+        $respManual->assertJson(['success' => true]);
+
+        $tournament1->refresh();
+        $this->assertTrue($tournament1->playoff_generated);
+        $this->assertFalse($tournament1->is_seeding_finalized);
+
+        // Všechny sloty 1. kola musí zůstat prázdné
+        $r1Matches1 = $tournament1->matches()
+            ->where('bracket_type', 'winners')
+            ->where('round', 1)
+            ->whereNull('tournament_group_id')
+            ->get();
+        foreach ($r1Matches1 as $m) {
+            $this->assertNull($m->player1_id);
+            $this->assertNull($m->player2_id);
+        }
+
+        // 2. Test náhodného nasazení (seeding_method = 'random')
+        $tournament2 = $this->createCompletedGroupTournament('groups_single_elimination');
+        $respRandom = $this->postJson(route('tournaments.groups.generatePlayoff', $tournament2->id), [
+            'bracket_size' => 4,
+            'bracket_type' => 'single',
+            'seeding_method' => 'random',
+            'finalize_seeding' => 0,
+        ]);
+        $respRandom->assertOk();
+        $respRandom->assertJson(['success' => true]);
+
+        $tournament2->refresh();
+        $this->assertTrue($tournament2->playoff_generated);
+
+        // Sloty v 1. kole musí být obsazeny postupujícími hráči
+        $r1Matches2 = $tournament2->matches()
+            ->where('bracket_type', 'winners')
+            ->where('round', 1)
+            ->whereNull('tournament_group_id')
+            ->get();
+        $assignedCount = 0;
+        foreach ($r1Matches2 as $m) {
+            if ($m->player1_id) $assignedCount++;
+            if ($m->player2_id) $assignedCount++;
+        }
+        $this->assertEquals(4, $assignedCount, 'Náhodné nasazení do 4-bracketu pro 2 skupiny musí obsadit 4 sloty.');
     }
 }

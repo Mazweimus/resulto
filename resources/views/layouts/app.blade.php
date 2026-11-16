@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
     <meta name="csrf-token" content="{{ csrf_token() }}">
-    <title>@yield('title', 'Darts Tournament Manager') - Resulto</title>
+    <title>@yield('title', 'Darts Tournament Manager') - Milevská liga</title>
 
     <!-- plugins:css -->
     <link rel="stylesheet" href="{{ asset('assets/vendors/mdi/css/materialdesignicons.min.css') }}">
@@ -18,13 +18,82 @@
     <!-- Layout styles -->
     <link rel="stylesheet" href="{{ asset('assets/css/style.css') }}">
     <link rel="shortcut icon" href="{{ asset('assets/images/favicon.png') }}" />
+    <link rel="icon" type="image/x-icon" href="{{ asset('favicon.ico') }}" />
 
     <style>
+        :root {
+            --bs-primary: #C91A17;
+            --bs-primary-rgb: 201, 26, 23;
+            --brand-red: #C91A17;
+            --brand-red-hover: #A81512;
+            --brand-red-light: #FEF2F2;
+            --brand-red-border: #FECACA;
+            --brand-gradient: linear-gradient(to right, #EF4444, #C91A17);
+        }
+
+        /* 1. Global Red Brand Overrides */
+        .text-primary {
+            color: #C91A17 !important;
+        }
+        .bg-gradient-primary {
+            background: linear-gradient(to right, #EF4444, #C91A17) !important;
+        }
+        .badge-gradient-primary {
+            background: linear-gradient(to right, #EF4444, #C91A17) !important;
+            color: #ffffff !important;
+        }
+        .bg-primary {
+            background-color: #C91A17 !important;
+        }
+        .border-primary {
+            border-color: #C91A17 !important;
+        }
+
+        /* 2. Buttons */
+        .btn-gradient-primary {
+            background: linear-gradient(to right, #EF4444, #C91A17) !important;
+            border: 0 !important;
+            color: #ffffff !important;
+        }
+        .btn-gradient-primary:hover, .btn-gradient-primary:focus, .btn-gradient-primary:active {
+            background: linear-gradient(to right, #DC2626, #A81512) !important;
+            color: #ffffff !important;
+        }
+        .btn-outline-primary {
+            color: #C91A17 !important;
+            border-color: #C91A17 !important;
+        }
+        .btn-outline-primary:hover, .btn-outline-primary:focus, .btn-outline-primary:active {
+            background: linear-gradient(to right, #EF4444, #C91A17) !important;
+            border-color: #C91A17 !important;
+            color: #ffffff !important;
+        }
+        .btn-primary {
+            background-color: #C91A17 !important;
+            border-color: #C91A17 !important;
+        }
+        .btn-primary:hover, .btn-primary:focus, .btn-primary:active {
+            background-color: #A81512 !important;
+            border-color: #A81512 !important;
+        }
+
+        /* 3. Sidebar Active State & Navbar Brand */
         .navbar .navbar-brand-wrapper .navbar-brand {
             font-weight: 700;
             letter-spacing: 0.5px;
-            color: #b66dff;
+            color: #C91A17 !important;
         }
+        .sidebar .nav .nav-item.active > .nav-link .menu-title {
+            color: #C91A17 !important;
+            font-family: "ubuntu-medium", sans-serif;
+        }
+        .sidebar .nav .nav-item.active > .nav-link i {
+            color: #C91A17 !important;
+        }
+        .sidebar .nav.sub-menu .nav-item .nav-link.active {
+            color: #C91A17 !important;
+        }
+
         .darts-badge {
             font-size: 0.8rem;
             padding: 4px 8px;
@@ -41,7 +110,7 @@
         }
         .bracket-node:hover {
             transform: translateY(-2px);
-            box-shadow: 0 4px 15px rgba(182,109,255,0.15);
+            box-shadow: 0 4px 15px rgba(201, 26, 23, 0.15) !important;
         }
         .table td, .table th {
             vertical-align: middle;
@@ -50,7 +119,78 @@
             border-radius: 4px;
         }
 
-        /* 1. Fixace sidebaru - nezávislý posun obsahu */
+        /* 4. Form controls & Pagination */
+        .form-control:focus, .form-select:focus {
+            border-color: #C91A17 !important;
+            box-shadow: 0 0 0 0.2rem rgba(201, 26, 23, 0.25) !important;
+        }
+        .form-check .form-check-label input[type=checkbox]:checked + .input-helper:before,
+        .form-check .form-check-label input[type=radio]:checked + .input-helper:before {
+            background: linear-gradient(to right, #EF4444, #C91A17) !important;
+            border-width: 0 !important;
+        }
+        .pagination .page-item.active .page-link {
+            background-color: #C91A17 !important;
+            border-color: #C91A17 !important;
+            color: #ffffff !important;
+        }
+
+        /* 6. Dropdown menu & stavové položky zápasů (Milevská liga - červený hover a active) */
+        .dropdown-item.active,
+        .dropdown-item:active {
+            background-color: #C91A17 !important;
+            color: #ffffff !important;
+        }
+
+        .match-status-dropdown .dropdown-menu {
+            border: 1px solid #e2e8f0;
+            box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);
+            border-radius: 8px;
+            padding: 4px;
+        }
+
+        .match-status-dropdown .dropdown-item {
+            border-radius: 5px;
+            padding: 6px 12px;
+            font-size: 0.8rem;
+            font-weight: 500;
+            color: #1e293b;
+            cursor: pointer;
+            transition: background-color 0.15s ease, color 0.15s ease;
+        }
+
+        .match-status-dropdown .dropdown-item:hover,
+        .match-status-dropdown .dropdown-item:focus {
+            background-color: #C91A17 !important;
+            color: #ffffff !important;
+        }
+
+        .match-status-dropdown .dropdown-item.active,
+        .match-status-dropdown .dropdown-item:active {
+            background-color: #C91A17 !important;
+            color: #ffffff !important;
+            font-weight: 700;
+        }
+
+        .match-status-dropdown .dropdown-item:hover *,
+        .match-status-dropdown .dropdown-item:focus *,
+        .match-status-dropdown .dropdown-item.active *,
+        .match-status-dropdown .dropdown-item:active * {
+            color: #ffffff !important;
+        }
+
+        .match-status-dropdown .dropdown-item .badge {
+            transition: box-shadow 0.15s ease;
+        }
+
+        .match-status-dropdown .dropdown-item:hover .badge,
+        .match-status-dropdown .dropdown-item:focus .badge,
+        .match-status-dropdown .dropdown-item.active .badge,
+        .match-status-dropdown .dropdown-item:active .badge {
+            box-shadow: 0 0 0 1.5px #ffffff !important;
+        }
+
+        /* 5. Fixace sidebaru - nezávislý posun obsahu */
         .container-scroller {
             overflow: visible !important;
         }
@@ -74,11 +214,11 @@
                 background: transparent;
             }
             .sidebar::-webkit-scrollbar-thumb {
-                background: rgba(182, 109, 255, 0.25);
+                background: rgba(201, 26, 23, 0.25) !important;
                 border-radius: 4px;
             }
             .sidebar::-webkit-scrollbar-thumb:hover {
-                background: rgba(182, 109, 255, 0.6);
+                background: rgba(201, 26, 23, 0.6) !important;
             }
             .main-panel {
                 flex-grow: 1;
@@ -118,11 +258,11 @@
         <nav class="navbar default-layout-navbar col-lg-12 col-12 p-0 fixed-top d-flex flex-row">
             <div class="text-center navbar-brand-wrapper d-flex align-items-center justify-content-start">
                 <a class="navbar-brand brand-logo d-flex align-items-center text-decoration-none" href="{{ url('/') }}">
-                    <i class="mdi mdi-bullseye-arrow text-primary me-2 fs-3"></i>
-                    <span class="fs-4 fw-bold" style="background: linear-gradient(to right, #da8cff, #9a55ff); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">RESULTO</span>
+                    <img src="{{ asset('assets/images/milevska-liga-logo.jpg') }}" alt="Milevská liga" class="rounded me-2" style="height: 38px; width: auto; object-fit: contain;">
+                    <span class="fs-4 fw-bold" style="background: linear-gradient(to right, #EF4444, #C91A17); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">MILEVSKÁ LIGA</span>
                 </a>
                 <a class="navbar-brand brand-logo-mini" href="{{ url('/') }}">
-                    <i class="mdi mdi-bullseye-arrow text-primary fs-3"></i>
+                    <img src="{{ asset('assets/images/milevska-liga-logo.jpg') }}" alt="ML" class="rounded" style="height: 32px; width: auto; object-fit: contain;">
                 </a>
             </div>
             <div class="navbar-menu-wrapper d-flex align-items-stretch">
@@ -137,16 +277,26 @@
                     </div>
                 </div>
                 <ul class="navbar-nav navbar-nav-right">
+                    <li class="nav-item d-flex align-items-center me-2">
+                        <a href="{{ url('/') }}" class="btn btn-sm btn-outline-primary d-inline-flex align-items-center gap-1" title="Zpět na veřejný web">
+                            <i class="mdi mdi-earth fs-5"></i>
+                            <span class="d-none d-sm-inline">Zpět na veřejný web</span>
+                        </a>
+                    </li>
                     <li class="nav-item nav-profile dropdown">
                         <a class="nav-link dropdown-toggle" id="profileDropdown" href="#" data-bs-toggle="dropdown" aria-expanded="false">
-                            <div class="nav-profile-img d-inline-flex align-items-center justify-content-center bg-gradient-primary rounded-circle text-white me-2" style="width: 32px; height: 32px;">
-                                <i class="mdi mdi-account"></i>
+                            <div class="nav-profile-img d-inline-flex align-items-center justify-content-center bg-white rounded-circle shadow-sm overflow-hidden me-2" style="width: 32px; height: 32px; min-width: 32px; border: 1.5px solid #C91A17;">
+                                <img src="{{ asset('assets/images/logo-milevska-liga-square.png') }}" alt="Profil" style="width: 100%; height: 100%; object-fit: cover;">
                             </div>
                             <div class="nav-profile-text">
                                 <p class="mb-1 text-black">{{ auth()->check() ? auth()->user()->name : 'Host / Šipkař' }}</p>
                             </div>
                         </a>
                         <div class="dropdown-menu navbar-dropdown" aria-labelledby="profileDropdown">
+                            <a class="dropdown-item" href="{{ url('/') }}">
+                                <i class="mdi mdi-earth me-2 text-success"></i> Zpět na veřejný web
+                            </a>
+                            <div class="dropdown-divider"></div>
                             @auth
                                 <span class="dropdown-item text-muted disabled">
                                     <i class="mdi mdi-account-circle me-2 text-info"></i> {{ auth()->user()->email }}
@@ -230,7 +380,7 @@
                 <!-- Footer -->
                 <footer class="footer">
                     <div class="d-sm-flex justify-content-center justify-content-sm-between">
-                        <span class="text-muted text-center text-sm-left d-block d-sm-inline-block">Resulto &copy; {{ date('Y') }} — Systém pro správu šipkařských turnajů (501 / 301 Double Out)</span>
+                        <span class="text-muted text-center text-sm-left d-block d-sm-inline-block">Milevská liga &copy; {{ date('Y') }} — Systém pro správu šipkařských turnajů (501 / 301 Double Out)</span>
                         <span class="float-none float-sm-right d-block mt-1 mt-sm-0 text-center">Šipky s vášní <i class="mdi mdi-bullseye-arrow text-danger"></i></span>
                     </div>
                 </footer>

@@ -141,7 +141,7 @@ class GameMatch extends Model
         }
 
         return match ($this->status) {
-            'completed' => 'Odehráno',
+            'completed' => 'Dokončeno',
             'in_progress' => 'Právě se hraje',
             'pending', 'scheduled' => 'Připravuje se',
             default => 'Připravuje se',
